@@ -74,7 +74,7 @@
       </nav>
     </div>
 
-    <!-- Mobile Portrait Rotate-to-Landscape Prompt Overlay -->
+    <!-- Mobile Portrait Rotate-to-Landscape Prompt Overlay (Story Mode Only!) -->
     <div id="rotateOverlay" class="rotate-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="rotateTitle">
       <div class="rotate-card">
         <div class="rotate-phone-anim" aria-hidden="true">
@@ -83,9 +83,9 @@
           </div>
           <span class="rotate-arrow">↻</span>
         </div>
-        <h2 id="rotateTitle" class="rotate-title">ROTATE TO LANDSCAPE</h2>
+        <h2 id="rotateTitle" class="rotate-title">ROTATE FOR STORY MODE</h2>
         <p class="rotate-desc">
-          Turn your phone sideways for full handheld controls &amp; a wide playable screen.
+          Turn your phone sideways to play Story Mode in landscape.
         </p>
         <button id="btnLockLandscape" class="rotate-primary-btn" type="button">
           ⛶ FULLSCREEN &amp; LANDSCAPE
@@ -97,36 +97,7 @@
     </div>
 
     <div id="cabinetShell" class="cabinet-shell" data-touch-layout="platformer" data-mode-id="story">
-      <!-- LEFT HANDHELD RAIL (Shown when Touch Controls are ON) -->
-      <aside id="touchRailLeft" class="handheld-rail handheld-rail-left is-hidden" aria-label="Left handheld controls">
-        <div class="rail-shoulder-row">
-          <button id="touchShoulderPause" class="shoulder-btn" type="button" aria-label="Pause Game">⏸ PAUSE</button>
-          <button id="touchShoulderBack" class="shoulder-btn shoulder-btn-back" type="button" aria-label="Back or Skip">↩ BACK</button>
-        </div>
-
-        <div class="rail-main-pad">
-          <!-- Tactile 4-Way Thumb-Roll D-Pad (Story Mode, World Map, Vertical Modes & Menus) -->
-          <div id="touchDpad" class="dpad-pad" role="group" aria-label="Directional Pad">
-            <button id="touchDpadUp" class="dpad-arm dpad-up" type="button" data-dpad-dir="up" aria-label="Up / Climb / Fly Up">▲</button>
-            <button id="touchDpadLeft" class="dpad-arm dpad-left" type="button" data-dpad-dir="left" aria-label="Move Left">◀</button>
-            <span class="dpad-center" aria-hidden="true"></span>
-            <button id="touchDpadRight" class="dpad-arm dpad-right" type="button" data-dpad-dir="right" aria-label="Move Right">▶</button>
-            <button id="touchDpadDown" class="dpad-arm dpad-down" type="button" data-dpad-dir="down" aria-label="Down / Crouch / Drop Through">▼</button>
-          </div>
-
-          <!-- Bush Run Left Thumb Cluster (Big Slide + Dash) -->
-          <div id="touchRunLeft" class="runner-left-pad">
-            <button id="touchRunLeftDash" class="arcade-btn arcade-dash-pill" type="button" aria-label="Dash or Air-Dash">
-              DASH
-            </button>
-            <button id="touchRunLeftSlide" class="arcade-btn arcade-slide-big" type="button" aria-label="Slide, Duck, or Fast-Fall">
-              SLIDE
-            </button>
-          </div>
-        </div>
-      </aside>
-
-      <!-- CENTER GAME STAGE (Desktop: 576x720 Arcade Cabinet | Mobile Landscape: Flexible Widescreen Fill!) -->
+      <!-- FULL-SCREEN GAME STAGE (Overlay controls float transparently on top during mobile gameplay!) -->
       <main class="stage-frame">
         <canvas
           id="gameCanvas"
@@ -136,48 +107,77 @@
         ></canvas>
       </main>
 
-      <!-- RIGHT HANDHELD RAIL (Mode-Adaptive Action Buttons) -->
-      <aside id="touchRailRight" class="handheld-rail handheld-rail-right is-hidden" aria-label="Right handheld action controls">
+      <!-- TRANSLUCENT PS5-STYLE LEFT OVERLAY CONTROLS -->
+      <aside id="touchRailLeft" class="handheld-rail handheld-rail-left is-hidden" aria-label="Left touch controls">
+        <div class="rail-shoulder-row">
+          <button id="touchShoulderPause" class="shoulder-btn" type="button" aria-label="Pause Game">⏸</button>
+          <button id="touchShoulderBack" class="shoulder-btn shoulder-btn-back" type="button" aria-label="Back or Skip">↩</button>
+        </div>
+
+        <div class="rail-main-pad">
+          <!-- Tactile 4-Way Thumb-Roll D-Pad -->
+          <div id="touchDpad" class="dpad-pad" role="group" aria-label="Directional Pad">
+            <button id="touchDpadUp" class="dpad-arm dpad-up" type="button" data-dpad-dir="up" aria-label="Up">▲</button>
+            <button id="touchDpadLeft" class="dpad-arm dpad-left" type="button" data-dpad-dir="left" aria-label="Left">◀</button>
+            <span class="dpad-center" aria-hidden="true"></span>
+            <button id="touchDpadRight" class="dpad-arm dpad-right" type="button" data-dpad-dir="right" aria-label="Right">▶</button>
+            <button id="touchDpadDown" class="dpad-arm dpad-down" type="button" data-dpad-dir="down" aria-label="Down">▼</button>
+          </div>
+
+          <!-- Bush Run Left Thumb Cluster (PS5 □ + ○) -->
+          <div id="touchRunLeft" class="runner-left-pad">
+            <button id="touchRunLeftDash" class="arcade-btn ps-face-btn ps-face-sm ps-btn-sq" type="button" aria-label="Square — Dash">
+              □
+            </button>
+            <button id="touchRunLeftSlide" class="arcade-btn ps-face-btn ps-face-lg ps-btn-o" type="button" aria-label="Circle — Slide">
+              ○
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- TRANSLUCENT PS5-STYLE RIGHT OVERLAY CONTROLS -->
+      <aside id="touchRailRight" class="handheld-rail handheld-rail-right is-hidden" aria-label="Right touch controls">
         <div class="rail-shoulder-row rail-shoulder-right">
-          <button id="btnMobileFullscreen" class="shoulder-btn shoulder-btn-full" type="button" aria-label="Toggle Fullscreen Landscape">
-            ⛶ FULL
+          <button id="btnMobileFullscreen" class="shoulder-btn shoulder-btn-full" type="button" aria-label="Toggle Fullscreen">
+            ⛶
           </button>
         </div>
 
         <div class="rail-main-pad">
-          <!-- Story Mode Full 4-Button Action Diamond (ACT, DASH, SLIDE, JUMP) -->
+          <!-- Story Mode Full PS5 DualSense Diamond (△, □, ○, ✕) -->
           <div id="touchRightPlatformer" class="action-diamond">
-            <button id="touchAct" class="arcade-btn diamond-btn diamond-top arcade-act" type="button" aria-label="Interact, Select, or Skip">
-              ACT
+            <button id="touchAct" class="arcade-btn diamond-btn diamond-top ps-btn-tri" type="button" aria-label="Triangle — Interact / Confirm">
+              △
             </button>
-            <button id="touchPlatDash" class="arcade-btn diamond-btn diamond-left arcade-dash-sm" type="button" aria-label="Dash or Air-Dash">
-              DASH
+            <button id="touchPlatDash" class="arcade-btn diamond-btn diamond-left ps-btn-sq" type="button" aria-label="Square — Dash">
+              □
             </button>
-            <button id="touchPlatDuck" class="arcade-btn diamond-btn diamond-right arcade-duck-sm" type="button" aria-label="Slide, Duck, or Ground Pound">
-              SLIDE
+            <button id="touchPlatDuck" class="arcade-btn diamond-btn diamond-right ps-btn-o" type="button" aria-label="Circle — Slide / Crouch">
+              ○
             </button>
-            <button id="touchPlatJump" class="arcade-btn diamond-btn diamond-bottom arcade-jump-primary" type="button" aria-label="Jump or Double-Jump">
-              JUMP
+            <button id="touchPlatJump" class="arcade-btn diamond-btn diamond-bottom ps-btn-x" type="button" aria-label="Cross — Jump">
+              ✕
             </button>
           </div>
 
-          <!-- Bush Run Right Thumb Pad (DASH + Giant JUMP) -->
+          <!-- Bush Run Right Thumb Pad (PS5 □ + ✕) -->
           <div id="touchRightRunner" class="runner-right-pad">
-            <button id="touchRunDash" class="arcade-btn arcade-dash-pill" type="button" aria-label="Dash or Air-Dash">
-              DASH
+            <button id="touchRunDash" class="arcade-btn ps-face-btn ps-face-sm ps-btn-sq" type="button" aria-label="Square — Dash">
+              □
             </button>
-            <button id="touchRunJump" class="arcade-btn arcade-jump-big" type="button" aria-label="Jump, Double-Jump, or Triple-Jump">
-              JUMP
+            <button id="touchRunJump" class="arcade-btn ps-face-btn ps-face-lg ps-btn-x" type="button" aria-label="Cross — Jump">
+              ✕
             </button>
           </div>
 
-          <!-- Classic & Outback Overdrive Right Thumb Pad (Overdrive DASH + SUMMON) -->
+          <!-- Classic & Overdrive Right Thumb Pad (PS5 □ + △) -->
           <div id="touchRightVertical" class="vertical-right-pad">
-            <button id="touchVertDash" class="arcade-btn arcade-dash-pill vert-dash-only" type="button" aria-label="Mini-Dash (Outback Overdrive)">
-              DASH
+            <button id="touchVertDash" class="arcade-btn ps-face-btn ps-face-sm ps-btn-sq vert-dash-only" type="button" aria-label="Square — Mini-Dash">
+              □
             </button>
-            <button id="touchSummon" class="arcade-btn arcade-summon-big" type="button" aria-label="Hold While Still to Summon Bonus Points">
-              SUMMON
+            <button id="touchSummon" class="arcade-btn ps-face-btn ps-face-lg ps-btn-tri" type="button" aria-label="Triangle — Summon">
+              △
             </button>
           </div>
         </div>

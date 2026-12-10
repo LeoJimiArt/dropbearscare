@@ -482,10 +482,15 @@
     _syncOrientationOverlay() {
       const ui = this.ui;
       if (!ui.rotateOverlay) return;
+      const mode = this.getModeConfig();
+      // Landscape lock applies ONLY to Story Mode on mobile phones!
+      const inStoryMode =
+        mode &&
+        mode.id === 'story' &&
+        (this.state === STATE.GAME || this.state === STATE.PAUSED || this.state === STATE.OVER);
       const isPortrait = (window.innerHeight || 0) > (window.innerWidth || 0);
-      const shouldPrompt = this._isMobileTouchScreen() && isPortrait && !this.portraitBypass;
-      if (!isPortrait) {
-        // Once rotated to landscape, clear any previous portrait bypass cleanly
+      const shouldPrompt = inStoryMode && this._isMobileTouchScreen() && isPortrait && !this.portraitBypass;
+      if (!isPortrait || !inStoryMode) {
         this.portraitBypass = false;
       }
       this.rotateOverlayOpen = shouldPrompt;
@@ -497,7 +502,8 @@
       const btn = this.ui && this.ui.btnMobileFullscreen;
       if (!btn) return;
       const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
-      btn.textContent = isFs ? '⛶ EXIT' : '⛶ FULL';
+      btn.textContent = isFs ? '✕' : '⛶';
+      btn.setAttribute('aria-label', isFs ? 'Exit Fullscreen' : 'Enter Fullscreen');
     }
 
     _requestLandscapeFullscreen(hideOverlayIfSupported) {
@@ -545,12 +551,30 @@
       }
     }
 
+    _syncTouchOverlayState() {
+      const ui = this.ui;
+      const hideForGamepad = !!(this.input && this.input.gamepadConnected);
+      const hideForMenu = this.state !== STATE.GAME;
+      if (ui.touchRailLeft) {
+        ui.touchRailLeft.classList.toggle('is-hidden', !this.touchRailsVisible);
+        ui.touchRailLeft.classList.toggle('is-gamepad-hidden', hideForGamepad);
+        ui.touchRailLeft.classList.toggle('is-menu-hidden', hideForMenu);
+      }
+      if (ui.touchRailRight) {
+        ui.touchRailRight.classList.toggle('is-hidden', !this.touchRailsVisible);
+        ui.touchRailRight.classList.toggle('is-gamepad-hidden', hideForGamepad);
+        ui.touchRailRight.classList.toggle('is-menu-hidden', hideForMenu);
+      }
+      if (ui.cabinetShell) {
+        // Keep full-screen mobile canvas active whenever touch mode is on (even when controller is paired on phone!)
+        ui.cabinetShell.classList.toggle('has-touch-rails', this.touchRailsVisible);
+      }
+    }
+
     _applyTouchVisibility(visible, save) {
       const ui = this.ui;
       this.touchRailsVisible = !!visible;
-      if (ui.touchRailLeft) ui.touchRailLeft.classList.toggle('is-hidden', !this.touchRailsVisible);
-      if (ui.touchRailRight) ui.touchRailRight.classList.toggle('is-hidden', !this.touchRailsVisible);
-      if (ui.cabinetShell) ui.cabinetShell.classList.toggle('has-touch-rails', this.touchRailsVisible);
+      this._syncTouchOverlayState();
       if (ui.btnTouchToggle) {
         ui.btnTouchToggle.textContent = this.touchRailsVisible ? 'TOUCH PAD: ON' : 'TOUCH PAD: OFF';
       }
@@ -786,8 +810,13 @@
           statusEl.appendChild(span);
         } else if (method === 'touch') {
           const touchOn = !!this.touchRailsVisible;
+          const padAutoHide = !!(this.input && this.input.gamepadConnected);
           const span = document.createElement('span');
-          span.textContent = touchOn ? 'LANDSCAPE HANDHELD PAD ACTIVE' : 'HANDHELD PAD HIDDEN';
+          span.textContent = padAutoHide
+            ? 'CONTROLLER CONNECTED • TOUCH OVERLAY AUTO-HIDDEN'
+            : touchOn
+            ? 'PS5-STYLE TOUCH OVERLAY ACTIVE IN GAMEPLAY'
+            : 'TOUCH OVERLAY HIDDEN';
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'ctrl-inline-btn' + (touchOn ? ' is-on' : '');
@@ -831,23 +860,23 @@
         },
         touch: {
           story: [
-            ['MOVE / CLIMB / MAP', [['LEFT 4-WAY D-PAD']]],
-            ['JUMP / WALL-KICK', [['JUMP (BOTTOM)']]],
-            ['DASH / AIR-DASH', [['DASH (LEFT)'], ['2X ◀/▶']]],
-            ['SLIDE / FAST-FALL', [['SLIDE (RIGHT)'], ['D-PAD ▼']]],
-            ['INTERACT / SKIP / BACK', [['ACT (TOP)'], ['↩ BACK'], ['⏸ PAUSE']]]
+            ['MOVE / CLIMB / MAP', [['D-PAD', 'ps-bumper']]],
+            ['JUMP / WALL-KICK', [['✕', 'ps-x']]],
+            ['DASH / AIR-DASH', [['□', 'ps-sq'], ['2X ◀/▶', 'ps-bumper']]],
+            ['SLIDE / FAST-FALL', [['○', 'ps-o'], ['D-DOWN', 'ps-bumper']]],
+            ['ACT / BACK / PAUSE', [['△', 'ps-tri'], ['↩', 'ps-bumper'], ['⏸', 'ps-bumper']]]
           ],
           bushrun: [
-            ['JUMP / DOUBLE-JUMP', [['RIGHT JUMP']]],
-            ['SLIDE / FAST-FALL', [['LEFT SLIDE']]],
-            ['DASH / AIR-DASH', [['LEFT OR RIGHT DASH']]],
-            ['PAUSE / FULLSCREEN', [['⏸ PAUSE'], ['⛶ FULL']]]
+            ['JUMP / DOUBLE-JUMP', [['✕', 'ps-x']]],
+            ['SLIDE / FAST-FALL', [['○', 'ps-o']]],
+            ['DASH / AIR-DASH', [['□', 'ps-sq']]],
+            ['PAUSE / BACK', [['⏸', 'ps-bumper'], ['↩', 'ps-bumper']]]
           ],
           vertical: [
-            ['MOVE HERO', [['LEFT D-PAD ◀/▶'], ['DRAG SCREEN']]],
-            ['MINI-DASH (OVERDRIVE)', [['RIGHT DASH'], ['2X ◀/▶']]],
-            ['SUMMON BONUS', [['HOLD SUMMON']]],
-            ['PAUSE / FULLSCREEN', [['⏸ PAUSE'], ['⛶ FULL']]]
+            ['MOVE HERO', [['D-PAD ◀/▶', 'ps-bumper'], ['DRAG', 'ps-bumper']]],
+            ['MINI-DASH (OVERDRIVE)', [['□', 'ps-sq'], ['2X ◀/▶', 'ps-bumper']]],
+            ['SUMMON BONUS', [['HOLD △', 'ps-tri']]],
+            ['PAUSE / BACK', [['⏸', 'ps-bumper'], ['↩', 'ps-bumper']]]
           ]
         },
         ps5: {
@@ -1309,27 +1338,33 @@
         ui.btnPause.textContent = this.state === STATE.PAUSED ? 'RESUME' : 'PAUSE';
       }
 
-      // Swap handheld controller rail layouts cleanly between Vertical, Bush Run, and Story Platformer
+      // Swap translucent PS5 overlay layouts cleanly & enforce Story-only landscape lock!
       if (ui.cabinetShell) {
         const layout = mode.touchLayout || 'vertical';
         ui.cabinetShell.setAttribute('data-touch-layout', layout);
         ui.cabinetShell.setAttribute('data-mode-id', mode.id || 'story');
       }
+      this._syncTouchOverlayState();
+      this._syncOrientationOverlay();
     }
 
     _updateControllerBadge() {
+      const wasConnected = !!this._lastPadConnected;
+      const nowConnected = !!(this.input && this.input.gamepadConnected);
+      if (nowConnected !== wasConnected) {
+        this._lastPadConnected = nowConnected;
+        this._syncTouchOverlayState();
+        if (this.controlsOpen) this._renderControlsBindings();
+      }
       if (!this.ui.padBadge) return;
-      const wasConnected = this.ui.padBadge.classList.contains('is-connected');
-      if (this.input.gamepadConnected) {
+      if (nowConnected) {
         const name = (this.input.gamepadName || '').toLowerCase();
         const isPs = name.includes('dualsense') || name.includes('sony') || name.includes('054c') || name.includes('wireless controller');
         this.ui.padBadge.textContent = isPs ? 'PS5 PAD' : 'PAD OK';
         this.ui.padBadge.classList.add('is-connected');
-        if (!wasConnected && this.controlsOpen) this._renderControlsBindings();
       } else {
         this.ui.padBadge.textContent = '';
         this.ui.padBadge.classList.remove('is-connected');
-        if (wasConnected && this.controlsOpen) this._renderControlsBindings();
       }
     }
 
