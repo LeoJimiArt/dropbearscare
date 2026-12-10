@@ -1256,18 +1256,19 @@
         allowVerticalCam: true,
         canopyTopY: -220,
         hasTopCanopy: true,
-        worldWidth: 9850,
+        worldWidth: 12650,
         groundY: 640,
         spawn: { x: 135, y: 640 },
         nextLevelId: '1-7',
         entryTransition: { type: 'hollow_arrive' },
-        exitTransition: { type: 'ember_ascent', label: '1-7 CLIFFS ▶' },
+        exitTransition: { type: 'ember_ascent', label: '1-7 CAMP ▶' },
         checkpoints: [
           { x: 4075, label: 'MOONLIT CANOPY' },
-          { x: 6785, label: 'STARLIT VINES' }
+          { x: 6785, label: 'STARLIT VINES' },
+          { x: 9440, label: 'FALSE SUMMIT?' }
         ],
         checkpointX: 4075,
-        goalX: 9660,
+        goalX: 12360,
 
         solids: [
           // Zone 1: Moonlit Clearing (Ground Snake + Overhead Drop Bear + Silk Bounce Web) -> Giant Vine #1 Ravine
@@ -1285,9 +1286,14 @@
           // Zone 4: Grand Ascending Triple Vine Abyss (with mid-chasm mossy recovery spire!)
           { x: 7710, y: 635, w: 155, h: 265 },
 
-          // Zone 5: Final Drop Bear + Snake Clearing -> Celebratory Final Giant Vine -> 1-7 Ember Cliffs!
+          // Zone 5: Drop Bear + Snake Clearing -> Giant Vine -> TWIST: False-Summit Moonlit Ambush Plateau!
           { x: 8255, y: 580, w: 630, h: 320 },
-          { x: 9365, y: 560, w: 485, h: 340 }
+          { x: 9365, y: 560, w: 675, h: 340 },
+
+          // Zone 6 (TWIST FINALE): Crumbling Chasm -> Mid-Pillar Relic Gate -> Chained Twin Barrels -> Crimson Twilight Ridge!
+          { x: 10660, y: 510, w: 340, h: 390 },
+          { x: 11320, y: 635, w: 150, h: 265 }, // Safety bounce-web spire beneath Mid-Air Barrel #3!
+          { x: 11810, y: 540, w: 840, h: 360 }  // Crimson Twilight Ridge leading solidly into 1-7 Campfire!
         ],
 
         platforms: [
@@ -1302,12 +1308,15 @@
           // Zone 4 TOWERING SKY-HIGH SECRET CANOPY SANCTUARY holding the Gum-Leaf Switch!
           { x: 7690, y: 20, w: 210, h: 20 },
           // Zone 5 High Moonlit Bonus Bough (185px clearance above Snake #5!)
-          { x: 8515, y: 395, w: 170, h: 20 }
+          { x: 8515, y: 395, w: 170, h: 20 },
+          // Zone 6 Bonus High Bough above Mid-Chasm Pillar!
+          { x: 10745, y: 315, w: 150, h: 20 }
         ],
 
-        // Curated Upper Hollow Relic Seal on the high bonus ledge!
+        // Curated Hollow Relic Seals (Upper Canopy & Zone 6 Mid-Chasm Pillar!)
         dashGates: [
-          { x: 4160, y: 250, w: 36, h: 110, style: 'hollow', rewardCoins: 14 }
+          { x: 4160, y: 250, w: 36, h: 110, style: 'hollow', rewardCoins: 14 },
+          { x: 10725, y: 400, w: 36, h: 110, style: 'hollow', rewardCoins: 14 }
         ],
         dashRings: [],
 
@@ -1318,21 +1327,26 @@
 
         // Zone 3 Vertical Moving Moonlit Canopy Lift (dual high/low route!)
         movingPlatforms: [
-          { x: 4820, y: 465, w: 118, h: 20, axis: 'y', minY: 315, maxY: 485, speed: 86 }
+          { x: 4820, y: 465, w: 118, h: 20, axis: 'y', minY: 315, maxY: 485, speed: 92 }
         ],
 
-        // Zone 2 Crumbling Mossy Bridges climbing toward the Treetop Bounce Web!
+        // Zone 2 & Zone 6 Crumbling Mossy Bridges!
         crumblePlatforms: [
           { x: 2265, y: 560, w: 120, h: 22 },
-          { x: 2445, y: 510, w: 125, h: 22 }
+          { x: 2445, y: 510, w: 125, h: 22 },
+          // Zone 6 Deep Bramble Chasm Crumbling Stepping-Stones!
+          { x: 10110, y: 550, w: 116, h: 22 },
+          { x: 10295, y: 525, w: 116, h: 22 },
+          { x: 10480, y: 500, w: 116, h: 22 }
         ],
 
         // Shimmering Moonlit Orb-Weaver Silk Bounce Webs (Vaults you way up into the vertical treetops!)
         bounceWebs: [
-          { x: 785, y: 592, w: 106, h: 48 },  // Zone 1: Optional vault up to High Moonlit Bough (y=345) & Vine #1!
-          { x: 2745, y: 447, w: 110, h: 48 }, // Zone 2: Rockets you up onto High Treetop Launch Crown (y=215)!
-          { x: 3350, y: 507, w: 104, h: 48 }, // Zone 2: Safety lower bounce web launching straight back up to Vine #3!
-          { x: 7735, y: 587, w: 106, h: 48 }  // Zone 4: Mid-abyss recovery web bouncing right back up into Vine #6!
+          { x: 785, y: 592, w: 106, h: 48 },   // Zone 1: Optional vault up to High Moonlit Bough (y=345) & Vine #1!
+          { x: 2745, y: 447, w: 110, h: 48 },  // Zone 2: Rockets you up onto High Treetop Launch Crown (y=215)!
+          { x: 3350, y: 507, w: 104, h: 48 },  // Zone 2: Safety lower bounce web launching straight back up to Vine #3!
+          { x: 7735, y: 587, w: 106, h: 48 },  // Zone 4: Mid-abyss recovery web bouncing right back up into Vine #6!
+          { x: 11342, y: 587, w: 106, h: 48 }  // Zone 6: Recovery bounce web straight back up into Mid-Air Barrel #3!
         ],
 
         leafBounces: [],
@@ -1343,13 +1357,25 @@
         dancingKoalas: [],
         signFlips: [],
         bossArenas: [],
-        ambushZones: [],
+
+        // THE BIG TWIST: False-Summit Moonlit Drop Bear Ambush right where players think the level ends!
+        ambushZones: [
+          {
+            id: '1-6-false-summit-ambush',
+            startX: 9485,
+            endX: 9995,
+            targetCount: 7,
+            classicStyle: true,
+            title: 'WAIT — MOONLIT TRAP!!',
+            subtitle: 'SURVIVE OR KO 7 DROP BEARS!'
+          }
+        ],
         stampedeZones: [],
         segments: [],
 
         // SOARING HIGH-TO-LOW MOONLIT FOREST ZIP-LINE (Streaks down from Checkpoint #1 Canopy Plateau!)
         zipLines: [
-          { x1: 4295, y1: 215, x2: 4935, y2: 455, speed: 505 }
+          { x1: 4295, y1: 215, x2: 4935, y2: 455, speed: 515 }
         ],
 
         // Moonlit Canopy Decoy Bushes (rustle eerily overhead alongside real Drop Bears!)
@@ -1357,81 +1383,98 @@
           { x: 560, rustleTrigger: true },
           { x: 2035, rustleTrigger: true },
           { x: 4240, rustleTrigger: true },
-          { x: 8420, rustleTrigger: true }
+          { x: 8420, rustleTrigger: true },
+          { x: 11960, rustleTrigger: true }
         ],
 
-        // GRACEFUL, WEIGHTY MASSIVE CANOPY VINES (Smooth rhythmic pendulum + ascending vertical treetop swings!)
+        // GRACEFUL, WEIGHTY MASSIVE CANOPY VINES (Smooth rhythmic pendulum + brisker late-hollow swings!)
         swingVines: [
           // Zone 1: First Massive Moonlit Canopy Swing (spans 530px ravine!)
-          { x: 1205, topY: 48, length: 375, maxAngle: 1.08, speed: 1.65 },
+          { x: 1205, topY: 48, length: 375, maxAngle: 1.08, speed: 1.68 },
           // Zone 2: HIGH-ALTITUDE TWIN SKY VINES (soaring high in the vertical moonlit canopy!)
-          { x: 3175, topY: -165, length: 385, maxAngle: 1.10, speed: 1.65 },
-          { x: 3665, topY: -125, length: 390, maxAngle: 1.10, speed: 1.65 },
+          { x: 3175, topY: -165, length: 385, maxAngle: 1.10, speed: 1.72 },
+          { x: 3665, topY: -125, length: 390, maxAngle: 1.10, speed: 1.72 },
           // Zone 4: GRAND ASCENDING TRIPLE VINE ABYSS (climbs higher into the starry canopy -> Sky Secret Switch!)
-          { x: 7075, topY: 35, length: 385, maxAngle: 1.12, speed: 1.70 },
-          { x: 7560, topY: -115, length: 395, maxAngle: 1.14, speed: 1.70 },
-          { x: 8050, topY: -65, length: 390, maxAngle: 1.12, speed: 1.70 },
-          // Zone 5: Celebratory Final Massive Vine Swing onto 1-7 Ember Cliffs!
-          { x: 9125, topY: 48, length: 375, maxAngle: 1.08, speed: 1.65 }
+          { x: 7075, topY: 35, length: 385, maxAngle: 1.12, speed: 1.76 },
+          { x: 7560, topY: -115, length: 395, maxAngle: 1.14, speed: 1.78 },
+          { x: 8050, topY: -65, length: 390, maxAngle: 1.12, speed: 1.76 },
+          // Zone 5: Giant Vine Swing onto the False-Summit Ambush Plateau!
+          { x: 9125, topY: 48, length: 375, maxAngle: 1.08, speed: 1.72 }
         ],
 
-        // GROUND-LEVEL AUSTRALIAN RED-BELLIED BLACK SNAKES (100% flush with mossy ground — zero floating air snakes!)
+        // GROUND-LEVEL AUSTRALIAN RED-BELLIED BLACK SNAKES (100% flush with mossy ground!)
         snakes: [
-          { kind: 'ground', x: 465, y: 640, minX: 315, maxX: 600, speed: 96, dir: -1 },
-          { kind: 'ground', x: 2015, y: 620, minX: 1880, maxX: 2155, speed: 106, dir: -1 },
-          { kind: 'ground', x: 4975, y: 620, minX: 4800, maxX: 5115, speed: 110, dir: -1 },
-          { kind: 'ground', x: 6640, y: 550, minX: 6530, maxX: 6755, speed: 112, dir: -1 },
-          { kind: 'ground', x: 8485, y: 580, minX: 8320, maxX: 8625, speed: 118, dir: -1 }
+          { kind: 'ground', x: 465, y: 640, minX: 315, maxX: 600, speed: 102, dir: -1 },
+          { kind: 'ground', x: 1995, y: 620, minX: 1865, maxX: 2075, speed: 112, dir: -1 },
+          { kind: 'ground', x: 4975, y: 620, minX: 4800, maxX: 5115, speed: 116, dir: -1 },
+          { kind: 'ground', x: 6640, y: 550, minX: 6530, maxX: 6755, speed: 118, dir: -1 },
+          { kind: 'ground', x: 8485, y: 580, minX: 8320, maxX: 8625, speed: 122, dir: -1 },
+          // Zone 6 Mid-Pillar & Final Crimson Ridge Snakes!
+          { kind: 'ground', x: 10855, y: 510, minX: 10775, maxX: 10915, speed: 124, dir: -1 },
+          { kind: 'ground', x: 12075, y: 540, minX: 11960, maxX: 12175, speed: 128, dir: -1 }
         ],
 
         // THORNY MOONLIT BRAMBLE PATCHES (Crisp hops — never crowding vine takeoff edges!)
         brambles: [
+          { x: 2115, y: 596, w: 66, h: 24 },
           { x: 5215, y: 596, w: 82, h: 24 },
-          { x: 8715, y: 556, w: 80, h: 24 }
+          { x: 8715, y: 556, w: 80, h: 24 },
+          { x: 12210, y: 516, w: 72, h: 24 }
         ],
 
         // SKY-HIGH HIDDEN SECRET GUM-LEAF SWITCH (MEGA SWING off High Vine #5 onto y=20 Secret Sanctuary!)
         leafSwitch: { x: 7795, y: -28 },
 
-        // ZONE 3 COLOSSAL MOONLIT SUPER-CANNON & SWINGING BRAMBLE-RAM PENDULUM!
+        // ZONE 3 SUPER-CANNON + ZONE 6 CHAINED TWIN LAUNCH BARREL FINALE!
         launchBarrels: [
-          { x: 5415, y: 535, angle: 1.03, power: 860, flightTime: 1.40, autoFire: false, bobAmp: 6 }
+          { x: 5415, y: 535, angle: 1.03, power: 860, flightTime: 1.40, autoFire: false, bobAmp: 6 },
+          // Zone 6 Twin-Barrel Chain: Barrel #2 launches straight past Ram #3 into Mid-Air Barrel #3!
+          { x: 10960, y: 430, angle: 0.90, power: 840, flightTime: 1.15, autoFire: false, bobAmp: 6 },
+          { x: 11395, y: 205, angle: 1.28, power: 535, flightTime: 0.65, autoFire: false, bobAmp: 8 }
         ],
         canyonGates: [
-          { pivotX: 5795, pivotY: 56, length: 325, maxAngle: 0.72, speed: 1.82, phase: 0.5, radius: 38, style: 'hollow' }
+          // Zone 3 Counter-Phased Twin Swinging Bramble-Rams!
+          { pivotX: 5770, pivotY: 56, length: 320, maxAngle: 0.72, speed: 1.88, phase: 0.4, radius: 38, style: 'hollow' },
+          { pivotX: 6025, pivotY: 72, length: 295, maxAngle: 0.68, speed: 1.98, phase: 3.5, radius: 34, style: 'hollow' },
+          // Zone 6 Twin-Barrel Gauntlet Swinging Bramble-Rams!
+          { pivotX: 11175, pivotY: 36, length: 245, maxAngle: 0.68, speed: 1.94, phase: 0.8, radius: 34, style: 'hollow' },
+          { pivotX: 11665, pivotY: -50, length: 240, maxAngle: 0.68, speed: 2.04, phase: 2.4, radius: 34, style: 'hollow' }
         ],
 
         crates: [
-          { x: 750, y: 218, w: 44, h: 44, reward: 'coins', count: 6 },  // Zone 1 High Bough crate!
-          { x: 4165, y: 232, w: 44, h: 44, reward: 'shield' },         // Checkpoint #1 Shield crate!
-          { x: 5130, y: 200, w: 44, h: 44, reward: 'coins', count: 8 },// Zone 3 High Tree-Bridge crate!
-          { x: 8578, y: 268, w: 44, h: 44, reward: 'coins', count: 6 } // Zone 5 High Bough crate!
+          { x: 750, y: 218, w: 44, h: 44, reward: 'coins', count: 6 },   // Zone 1 High Bough crate!
+          { x: 4165, y: 232, w: 44, h: 44, reward: 'shield' },          // Checkpoint #1 Shield crate!
+          { x: 5130, y: 200, w: 44, h: 44, reward: 'coins', count: 8 }, // Zone 3 High Tree-Bridge crate!
+          { x: 8578, y: 268, w: 44, h: 44, reward: 'coins', count: 6 }, // Zone 5 High Bough crate!
+          { x: 10798, y: 195, w: 44, h: 44, reward: 'coins', count: 8 } // Zone 6 Mid-Pillar High Bonus crate!
         ],
 
         springs: [],
 
         echidnas: [],
 
-        // OVERHEAD MOONLIT DROP BEARS + High-Route Patrol & Swooping Sky Gliders!
+        // OVERHEAD MOONLIT DROP BEARS + High-Route Patrol & Swooping Nocturnal Sky Gliders!
         enemies: [
           // Top-Canopy Drop Bears plummeting from moonlit overhanging boughs!
-          { kind: 'dropper', x: 645, canopyY: 82, triggerDist: 165, minX: 540, maxX: 760 },
-          { kind: 'dropper', x: 1735, canopyY: 82, triggerDist: 175, minX: 1565, maxX: 1865 },
-          { kind: 'dropper', x: 5155, canopyY: 82, triggerDist: 165, minX: 5035, maxX: 5205 },
-          { kind: 'dropper', x: 6340, canopyY: 82, triggerDist: 170, minX: 6220, maxX: 6505 },
-          { kind: 'dropper', x: 8640, canopyY: 82, triggerDist: 170, minX: 8535, maxX: 8700 },
+          { kind: 'dropper', x: 645, canopyY: 82, triggerDist: 170, minX: 540, maxX: 760 },
+          { kind: 'dropper', x: 1735, canopyY: 82, triggerDist: 178, minX: 1565, maxX: 1865 },
+          { kind: 'dropper', x: 5155, canopyY: 82, triggerDist: 170, minX: 5035, maxX: 5205 },
+          { kind: 'dropper', x: 6340, canopyY: 82, triggerDist: 175, minX: 6220, maxX: 6505 },
+          { kind: 'dropper', x: 8640, canopyY: 82, triggerDist: 175, minX: 8535, maxX: 8700 },
+          { kind: 'dropper', x: 12070, canopyY: 82, triggerDist: 185, minX: 11930, maxX: 12195 },
           // High-Route Canopy Patrol Bear on Zone 3 Upper Tree-Bridge
-          { kind: 'patrol', x: 5155, y: 325, minX: 5035, maxX: 5270, speed: 84 },
-          // Natural Swooping Nocturnal Winged Bears soaring across the high vertical gorges!
-          { kind: 'glider', x: 3420, baseY: 95, minX: 3280, maxX: 3560, speed: 92 },
-          { kind: 'glider', x: 4610, baseY: 365, minX: 4460, maxX: 4770, speed: 96 },
-          { kind: 'glider', x: 7795, baseY: 225, minX: 7660, maxX: 7935, speed: 98 }
+          { kind: 'patrol', x: 5155, y: 325, minX: 5035, maxX: 5270, speed: 94 },
+          // Swooping Nocturnal Winged Bears soaring across the vertical gorges & Zone 6 Chasm!
+          { kind: 'glider', x: 3420, baseY: 95, minX: 3280, maxX: 3560, speed: 102 },
+          { kind: 'glider', x: 4610, baseY: 365, minX: 4460, maxX: 4770, speed: 106 },
+          { kind: 'glider', x: 7795, baseY: 225, minX: 7660, maxX: 7935, speed: 112 },
+          { kind: 'glider', x: 10340, baseY: 410, minX: 10175, maxX: 10515, speed: 116 }
         ],
 
         // 3 Collectible Gum Stars (Star #3 awarded by hitting the Sky-High Hidden Secret Gum-Leaf Switch!)
         stars: [
           { id: 0, x: 3420, y: -10 }, // Star #1: MEGA SWING high through the starry sky between High Vines #2 & #3!
-          { id: 1, x: 5965, y: 360 }  // Star #2: Time Hollow Super-Cannon past the Swinging Bramble-Ram!
+          { id: 1, x: 5965, y: 360 }  // Star #2: Time Hollow Super-Cannon past the Twin Swinging Bramble-Rams!
           // (Star #3 awarded when you discover & hit the Sky-High Hidden Gum-Leaf Switch in Zone 4!)
         ],
 
@@ -1453,13 +1496,18 @@
           { x: 7475, y: 255 }, { x: 7560, y: 295 }, { x: 7650, y: 185 },
           { x: 7690, y: 95 }, { x: 7735, y: 25 }, // glowing breadcrumb pointing straight up to Sky Secret Switch!
           { x: 7970, y: 375 }, { x: 8050, y: 415 }, { x: 8140, y: 365 },
-          // Zone 5 Celebratory Final Massive Vine Arc!
+          // Zone 5 Giant Vine Arc onto False-Summit Ambush Plateau!
           { x: 9025, y: 415 }, { x: 9125, y: 458 }, { x: 9225, y: 415 },
-          { x: 9495, y: 515 }, { x: 9565, y: 515 }
+          // Zone 6 Crumbling Stepping-Stones, Twin Launch Barrel Arcs & Final Ridge!
+          { x: 10168, y: 505 }, { x: 10353, y: 480 }, { x: 10538, y: 455 },
+          { x: 11105, y: 270 }, { x: 11225, y: 215 }, { x: 11315, y: 205 },
+          { x: 11545, y: 155 }, { x: 11665, y: 155 }, { x: 11785, y: 210 },
+          { x: 12195, y: 455 }, { x: 12265, y: 455 }
         ],
 
         shields: [
-          { x: 6735, y: 495 } // Fresh Vegemite Shield right before Checkpoint #2 & Ascending Starlit Vine Abyss!
+          { x: 6735, y: 495 }, // Fresh Vegemite Shield right before Checkpoint #2 & Ascending Starlit Vine Abyss!
+          { x: 9515, y: 505 }  // Fresh Vegemite Shield right before Checkpoint #3 False-Summit Moonlit Ambush!
         ]
       },
 

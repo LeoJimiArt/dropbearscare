@@ -1182,12 +1182,26 @@
             });
           }
         } else if (ex.type === 'ember_ascent') {
-          // Sprints up the crimson-lit rocky trail toward 1-7 Bushfire Ascent!
-          p.x = ex.startX + t * 235;
-          p.y = ex.startY - t * 44;
-          p.vx = 285;
-          p.grounded = true;
-          if (Math.random() < 0.55) {
+          // Grounded sprint up the solid crimson-lit rocky trail toward 1-7 Rainbow Campfire!
+          // Matches the exact slope (-0.16 rad) of the 340px rocky embankment — never walks in mid-air!
+          const goalX = ex.goalX != null ? ex.goalX : ex.startX;
+          const groundY = ex.goalGroundY != null ? ex.goalGroundY : ex.startY;
+          p.x = ex.startX + t * 215;
+          const dxRamp = Math.max(0, p.x - (goalX - 10));
+          const slopeY = groundY - dxRamp * Math.tan(0.16);
+          if (ex.startY < groundY - 4 && t < 0.24) {
+            // If triggered mid-air (e.g. jumping into goal), cleanly arc down onto the rocky trail first!
+            const lt = t / 0.24;
+            const ease = lt * lt;
+            p.y = ex.startY + (slopeY - ex.startY) * ease;
+            p.grounded = false;
+          } else {
+            p.y = slopeY;
+            p.grounded = true;
+          }
+          p.vx = 275;
+          p.vy = 0;
+          if (p.grounded && Math.random() < 0.55) {
             effects.particles.push({
               x: this._sx(p.x - 10),
               y: this._sy(p.y - 12),
@@ -3814,6 +3828,7 @@
         const goalHeightOk = lv.goalY == null || p.y <= lv.goalY + 55;
         if (!this.completed && !this.exitAnim && p.x >= lv.goalX - 16 && goalHeightOk) {
           if (lv.exitTransition) {
+            const goalGroundY = lv.goalY != null ? lv.goalY : this._getSurfaceY(lv.goalX);
             this.exitAnim = {
               type: lv.exitTransition.type,
               timer: 0,
@@ -3825,6 +3840,8 @@
                   : 0.78,
               startX: p.x,
               startY: p.y,
+              goalX: lv.goalX,
+              goalGroundY,
               grabbedPlayed: false,
               finished: false
             };
@@ -9001,37 +9018,67 @@
         ctx.fillStyle = '#b9ffe8';
         ctx.fillText(ex.label || '1-6 HOLLOW ▼', gx + 20, gy - 135 + bob);
       } else if (ex.type === 'ember_ascent') {
-        // Ascending Crimson-Lit Rocky Trailhead foreshadowing 1-7: Bushfire Ascent!
-        const glow = ctx.createRadialGradient(gx + 50, gy - 45, 8, gx + 50, gy - 45, 105);
-        glow.addColorStop(0, 'rgba(255, 96, 32, 0.45)');
+        // Ascending Crimson-Lit Solid Rocky Trailhead foreshadowing 1-7: Rainbow Campfire!
+        const glow = ctx.createRadialGradient(gx + 75, gy - 55, 10, gx + 75, gy - 55, 130);
+        glow.addColorStop(0, 'rgba(255, 108, 38, 0.45)');
         glow.addColorStop(1, 'rgba(255, 64, 16, 0.0)');
         ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.arc(gx + 50, gy - 45, 105, 0, Math.PI * 2);
+        ctx.arc(gx + 75, gy - 55, 130, 0, Math.PI * 2);
         ctx.fill();
+
+        // Solid grounded crimson-sandstone embankment extending all the way past the screen edge (340px!)
+        const rampStartX = gx - 10;
+        const rampLen = 340;
+        const rampEndX = rampStartX + rampLen;
+        const rampEndY = gy - rampLen * Math.tan(0.16);
+
+        // Deep rocky slope fill seamlessly anchored down into the terrain slab
+        ctx.fillStyle = '#2b1312';
+        ctx.beginPath();
+        ctx.moveTo(rampStartX, gy + 2);
+        ctx.lineTo(rampEndX, rampEndY + 2);
+        ctx.lineTo(rampEndX, gy + 320);
+        ctx.lineTo(rampStartX, gy + 320);
+        ctx.closePath();
+        ctx.fill();
+
+        // Layered stratified warm terracotta sandstone rock bands along the embankment
+        ctx.fillStyle = '#5c2419';
+        ctx.beginPath();
+        ctx.moveTo(rampStartX + 4, gy + 12);
+        ctx.lineTo(rampEndX, rampEndY + 12);
+        ctx.lineTo(rampEndX, rampEndY + 46);
+        ctx.lineTo(rampStartX + 4, gy + 46);
+        ctx.closePath();
+        ctx.fill();
+
+        // Crisp top footpath lip matching the exact hero walk slope (-0.16 rad)
         ctx.save();
-        ctx.translate(gx - 8, gy);
+        ctx.translate(rampStartX, gy);
         ctx.rotate(-0.16);
-        ctx.fillStyle = '#36120a';
-        ctx.fillRect(0, -6, 160, 18);
-        ctx.fillStyle = '#8c341a';
-        ctx.fillRect(2, -4, 156, 14);
-        ctx.fillStyle = '#d45a28';
-        ctx.fillRect(4, -4, 152, 5);
+        ctx.fillStyle = '#290e09';
+        ctx.fillRect(0, -4, rampLen + 10, 14);
+        ctx.fillStyle = '#9c3e1e';
+        ctx.fillRect(2, -2, rampLen + 6, 10);
+        ctx.fillStyle = '#e07232';
+        ctx.fillRect(4, -2, rampLen + 4, 4);
         ctx.restore();
+
+        // Trailhead signpost planted solidly beside the trail start
         ctx.fillStyle = '#3b1e0e';
         ctx.fillRect(gx + 8, gy - 126, 10, 126);
         const bob = Math.sin(t * 5) * 4;
         ctx.fillStyle = '#2d0f0a';
-        ctx.fillRect(gx - 54, gy - 152 + bob, 140, 34);
-        ctx.strokeStyle = '#ff591a';
+        ctx.fillRect(gx - 54, gy - 152 + bob, 144, 34);
+        ctx.strokeStyle = '#ff6b2b';
         ctx.lineWidth = 3;
-        ctx.strokeRect(gx - 54, gy - 152 + bob, 140, 34);
+        ctx.strokeRect(gx - 54, gy - 152 + bob, 144, 34);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.font = '8px "PressStart2P", monospace';
         ctx.fillStyle = '#ffd22b';
-        ctx.fillText(ex.label || '1-7 CLIFFS ▶', gx + 16, gy - 135 + bob);
+        ctx.fillText(ex.label || '1-7 CAMP ▶', gx + 18, gy - 135 + bob);
       } else {
         this._drawCampfireGoal(ctx, gx, gy);
       }
