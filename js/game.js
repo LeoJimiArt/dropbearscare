@@ -647,6 +647,7 @@
 
     _syncTouchOverlayState() {
       const ui = this.ui;
+      const mode = this.getModeConfig();
       const hideForGamepad = !!(this.input && this.input.gamepadConnected);
       const anyUiOpen = !!(
         this.utilityOpen ||
@@ -661,7 +662,18 @@
         this.activeController.shouldShowTouchControls();
       const hideForMenu = this.state !== STATE.GAME || !controllerAllowsTouch || anyUiOpen;
       const touchControlsLive = this.touchRailsVisible && !hideForGamepad && !hideForMenu;
-      if (!touchControlsLive) {
+
+      // Sync direct screen touch gesture mode for Classic / Overdrive ('vertical') & Bush Run ('runner')!
+      if (this.input && typeof this.input.setTouchGestureMode === 'function') {
+        let gestureMode = 'none';
+        if (this.state === STATE.GAME && !anyUiOpen && mode) {
+          if (mode.id === 'classic' || mode.id === 'overdrive') gestureMode = 'vertical';
+          else if (mode.id === 'bushrun') gestureMode = 'runner';
+        }
+        this.input.setTouchGestureMode(gestureMode);
+      }
+
+      if (!touchControlsLive && (!this.input || this.input._touchGestureMode === 'none')) {
         if (this.input && typeof this.input.clearTouch === 'function') {
           this.input.clearTouch();
         }
@@ -680,10 +692,13 @@
         ui.cabinetShell.classList.toggle('has-touch-rails', this.touchRailsVisible);
         ui.cabinetShell.classList.toggle('is-touch-live', touchControlsLive);
       }
-      // Phone UI: show top-right ☰ Pause button ONLY during active gameplay (never on menus, map, or pause!)
+      // Phone UI: show top-right ☰ Pause button ONLY during active gameplay (Story stages + Classic/Overdrive/Bush Run!)
       if (ui.utilityAnchor) {
-        const showPhoneMenuBtn = this.state === STATE.GAME && controllerAllowsTouch && !anyUiOpen;
-        ui.utilityAnchor.classList.toggle('is-phone-hidden', !showPhoneMenuBtn);
+        const isPlayableNow =
+          this.state === STATE.GAME &&
+          !anyUiOpen &&
+          (!mode || mode.id !== 'story' || controllerAllowsTouch);
+        ui.utilityAnchor.classList.toggle('is-phone-hidden', !isPlayableNow);
       }
     }
 
@@ -987,16 +1002,16 @@
             ['MENUS & MAP', [['TAP DIRECTLY', 'ps-bumper']]]
           ],
           bushrun: [
-            ['JUMP / DOUBLE-JUMP', [['▲', 'ps-bumper'], ['✕', 'ps-x']]],
-            ['SLIDE / FAST-FALL', [['▼', 'ps-bumper'], ['○', 'ps-o']]],
-            ['DASH / AIR-DASH', [['▶', 'ps-bumper'], ['□', 'ps-sq']]],
-            ['PAUSE / BACK', [['☰', 'ps-bumper'], ['↩', 'ps-bumper']]]
+            ['JUMP / DOUBLE-JUMP', [['TAP SCREEN', 'ps-bumper'], ['SWIPE UP', 'ps-bumper']]],
+            ['SLIDE / DROP-DOWN', [['SWIPE DOWN', 'ps-bumper']]],
+            ['DASH / AIR-DASH', [['SWIPE RIGHT', 'ps-bumper'], ['2-FINGER TAP', 'ps-bumper']]],
+            ['PAUSE', [['☰ TOP-RIGHT', 'ps-bumper']]]
           ],
           vertical: [
-            ['MOVE HERO', [['JOYSTICK', 'ps-bumper'], ['DRAG', 'ps-bumper']]],
-            ['MINI-DASH (OVERDRIVE)', [['□', 'ps-sq'], ['2X FLICK', 'ps-bumper']]],
-            ['SUMMON BONUS', [['HOLD △', 'ps-tri']]],
-            ['PAUSE / BACK', [['⏸', 'ps-bumper'], ['↩', 'ps-bumper']]]
+            ['MOVE LEFT / RIGHT', [['HOLD LEFT HALF', 'ps-bumper'], ['HOLD RIGHT HALF', 'ps-bumper']]],
+            ['MINI-DASH (OVERDRIVE)', [['FAST 2X TAP L/R', 'ps-bumper']]],
+            ['SUMMON BONUS', [['SWIPE UP', 'ps-bumper']]],
+            ['PAUSE', [['☰ TOP-RIGHT', 'ps-bumper']]]
           ]
         },
         ps5: {

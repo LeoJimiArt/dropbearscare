@@ -565,6 +565,11 @@
         if (!eng) return;
         eng.W = this.cfg.WIDTH;
         eng.H = this.cfg.HEIGHT;
+        if (typeof eng._getBaseZoom === 'function') {
+          eng.baseZoom = eng._getBaseZoom();
+          eng.zoom = eng.baseZoom;
+          eng.targetZoom = eng.baseZoom;
+        }
         if (eng.zoom) {
           eng.viewW = this.cfg.WIDTH / eng.zoom;
           eng.viewH = this.cfg.HEIGHT / eng.zoom;

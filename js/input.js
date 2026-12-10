@@ -45,6 +45,8 @@
       };
       this._touchHoldSources = Object.create(null);
       this._touchResetters = [];
+      this._touchGestureMode = 'none'; // 'none' | 'vertical' | 'runner'
+      this._touchJumpTapUntil = 0;
       this.touchJustPressed = {
         left: false,
         right: false,
@@ -174,6 +176,13 @@
       });
     }
 
+    setTouchGestureMode(mode) {
+      const next = mode === 'vertical' || mode === 'runner' ? mode : 'none';
+      if (this._touchGestureMode === next) return;
+      this._touchGestureMode = next;
+      this._clearAllTouch();
+    }
+
     clearTouch() {
       this._clearAllTouch();
     }
@@ -184,6 +193,7 @@
         this.touch[actions[i]] = false;
       }
       this._touchHoldSources = Object.create(null);
+      this._touchJumpTapUntil = 0;
       this.touch.joyX = 0;
       this.touch.joyY = 0;
       this.touch.dragging = false;
@@ -250,42 +260,203 @@
 
     _bindCanvasTouch() {
       if (!this.canvas) return;
+      // Listen on the stage container (when available) so holding left/right margins in Landscape Classic/Overdrive works too!
+      const surface = this.canvas.parentElement || this.canvas;
+      const verticalPointers = new Map(); // pid -> { side: 'left'|'right', startX, startY, summoned, order }
+      const runnerPointers = new Map();   // pid -> { startX, startY, committed: null|'jump'|'slide'|'dash', holdTimer }
+      let pointerOrder = 0;
 
-      const toGameX = (clientX) => {
+      const isUiControlTarget = (target) => {
+        if (!target || typeof target.closest !== 'function') return false;
+        return !!(
+          target.closest('.utility-anchor') ||
+          target.closest('.modal-backdrop') ||
+          target.closest('.handheld-rail') ||
+          target.closest('.rotate-overlay')
+        );
+      };
+
+      const syncVerticalHolds = () => {
+        // Most-recently-pressed side wins for super-crisp rapid thumb alternating!
+        let activeSide = null;
+        let maxOrder = -1;
+        let anySummon = false;
+        verticalPointers.forEach((p) => {
+          if (p.order > maxOrder) {
+            maxOrder = p.order;
+            activeSide = p.side;
+          }
+          if (p.summoned) anySummon = true;
+        });
+        this._setTouchSource('left', 'gest:vert', activeSide === 'left');
+        this._setTouchSource('right', 'gest:vert', activeSide === 'right');
+        this._setTouchSource('summon', 'gest:vert', anySummon);
+      };
+
+      const clearGestureState = () => {
+        verticalPointers.clear();
+        runnerPointers.forEach((rp) => {
+          if (rp.holdTimer) clearTimeout(rp.holdTimer);
+        });
+        runnerPointers.clear();
+      };
+      this._touchResetters.push(clearGestureState);
+
+      const getSplitMidX = () => {
         const rect = this.canvas.getBoundingClientRect();
-        if (!rect.width) return null;
-        return ((clientX - rect.left) / rect.width) * global.DBS.CONFIG.WIDTH;
+        if (rect && rect.width > 0) return rect.left + rect.width * 0.5;
+        return (window.innerWidth || 600) * 0.5;
       };
 
-      this.canvas.addEventListener('pointerdown', (e) => {
-        this.onUserInteraction();
-        if (e.pointerType === 'touch') {
+      surface.addEventListener(
+        'pointerdown',
+        (e) => {
+          if (isUiControlTarget(e.target)) return;
+          this.onUserInteraction();
+          if (e.pointerType !== 'touch') return;
           this.lastDevice = 'touch';
-          // NOTE: Do NOT set touchJustPressed.any here — canvas clicks handle Intro/Menu taps cleanly
-          // without firing pointerdown -> MENU followed by delayed synthetic click -> Classic Mode!
-          this.touch.dragging = true;
-          this.touch.activePointerId = e.pointerId;
-          this.touch.dragTargetX = toGameX(e.clientX);
-        }
-      });
+          const pid = e.pointerId != null ? e.pointerId : 'touch';
 
-      this.canvas.addEventListener('pointermove', (e) => {
-        if (this.touch.dragging && e.pointerId === this.touch.activePointerId) {
-          this.touch.dragTargetX = toGameX(e.clientX);
-        }
-      });
+          if (this._touchGestureMode === 'vertical') {
+            // Classic & Overdrive: Hold Left half / Hold Right half + Fast Double-Tap = Dash (Overdrive) + Swipe Up = Summon!
+            // (_setTouchSource automatically registers each fresh press for Overdrive fast double-tap dash!)
+            const side = e.clientX < getSplitMidX() ? 'left' : 'right';
+            verticalPointers.set(pid, {
+              side,
+              startX: e.clientX,
+              startY: e.clientY,
+              summoned: false,
+              order: ++pointerOrder
+            });
+            try {
+              if (surface.setPointerCapture && e.pointerId != null) surface.setPointerCapture(e.pointerId);
+            } catch (err) {}
+            syncVerticalHolds();
+            return;
+          }
 
-      const endDrag = (e) => {
-        if (e.pointerId === this.touch.activePointerId) {
-          this.touch.dragging = false;
-          this.touch.activePointerId = null;
-          this.touch.dragTargetX = null;
+          if (this._touchGestureMode === 'runner') {
+            // Bush Run: Tap / Swipe Up = Jump | Swipe Down = Slide / Fast-Fall / Drop | Swipe Right (or 2nd finger) = Dash!
+            if (runnerPointers.size >= 1) {
+              // Second simultaneous finger tap -> Instant Dash!
+              this.touchJustPressed.dash = true;
+              this._vibrateTap();
+              runnerPointers.set(pid, {
+                startX: e.clientX,
+                startY: e.clientY,
+                committed: 'dash',
+                holdTimer: null
+              });
+              return;
+            }
+            const rp = {
+              startX: e.clientX,
+              startY: e.clientY,
+              committed: null,
+              holdTimer: null
+            };
+            // Holding finger still >105ms without swiping commits a full held Jump smoothly!
+            rp.holdTimer = setTimeout(() => {
+              rp.holdTimer = null;
+              if (runnerPointers.has(pid) && rp.committed === null && this._touchGestureMode === 'runner') {
+                rp.committed = 'jump';
+                this._setTouchSource('jump', `gest:run:${pid}`, true);
+              }
+            }, 105);
+            runnerPointers.set(pid, rp);
+            try {
+              if (surface.setPointerCapture && e.pointerId != null) surface.setPointerCapture(e.pointerId);
+            } catch (err) {}
+            return;
+          }
+        },
+        { passive: true }
+      );
+
+      surface.addEventListener(
+        'pointermove',
+        (e) => {
+          const pid = e.pointerId != null ? e.pointerId : 'touch';
+
+          if (this._touchGestureMode === 'vertical' && verticalPointers.has(pid)) {
+            const vp = verticalPointers.get(pid);
+            const newSide = e.clientX < getSplitMidX() ? 'left' : 'right';
+            if (newSide !== vp.side) {
+              vp.side = newSide;
+              vp.order = ++pointerOrder;
+            }
+            if (vp.startY - e.clientY > 34) {
+              vp.summoned = true;
+            }
+            syncVerticalHolds();
+            return;
+          }
+
+          if (this._touchGestureMode === 'runner' && runnerPointers.has(pid)) {
+            const rp = runnerPointers.get(pid);
+            const dx = e.clientX - rp.startX;
+            const dy = e.clientY - rp.startY;
+            if (rp.committed === null) {
+              // Swipe Down -> Slide / Fast-Fall / Drop-Through!
+              if (dy > 22 && dy >= Math.abs(dx) * 1.05) {
+                if (rp.holdTimer) { clearTimeout(rp.holdTimer); rp.holdTimer = null; }
+                rp.committed = 'slide';
+                this._touchJumpTapUntil = 0;
+                this.touchJustPressed.down = true;
+                this._setTouchSource('duck', `gest:run:${pid}`, true);
+                this._vibrateTap();
+              } else if (dx > 28 && dx >= Math.abs(dy) * 1.1) {
+                // Swipe Right -> Forward Dash / Air-Dash!
+                if (rp.holdTimer) { clearTimeout(rp.holdTimer); rp.holdTimer = null; }
+                rp.committed = 'dash';
+                this.touchJustPressed.dash = true;
+                this._vibrateTap();
+              } else if (dy < -24 && Math.abs(dy) >= Math.abs(dx) * 1.05) {
+                // Swipe Up -> Instant Jump!
+                if (rp.holdTimer) { clearTimeout(rp.holdTimer); rp.holdTimer = null; }
+                rp.committed = 'jump';
+                this._touchJumpTapUntil = performance.now() + 240;
+                this._setTouchSource('jump', `gest:run:${pid}`, true);
+                this._vibrateTap();
+              }
+            } else if (rp.committed === 'jump' && dy > 32) {
+              // Mid-air swipe down right after jump -> Instant Fast-Fall!
+              rp.committed = 'slide';
+              this._touchJumpTapUntil = 0;
+              this._setTouchSource('jump', `gest:run:${pid}`, false);
+              this.touchJustPressed.down = true;
+              this._setTouchSource('duck', `gest:run:${pid}`, true);
+            }
+          }
+        },
+        { passive: true }
+      );
+
+      const endGesture = (e) => {
+        const pid = e && e.pointerId != null ? e.pointerId : 'touch';
+
+        if (verticalPointers.has(pid)) {
+          verticalPointers.delete(pid);
+          syncVerticalHolds();
+        }
+
+        if (runnerPointers.has(pid)) {
+          const rp = runnerPointers.get(pid);
+          if (rp.holdTimer) { clearTimeout(rp.holdTimer); rp.holdTimer = null; }
+          if (rp.committed === null && this._touchGestureMode === 'runner') {
+            // Crisp Tap -> Full Jump / Double-Jump! (brief jumpHeld grace gives full jump arc!)
+            this.touchJustPressed.jump = true;
+            this._touchJumpTapUntil = performance.now() + 230;
+          }
+          this._setTouchSource('jump', `gest:run:${pid}`, false);
+          this._setTouchSource('duck', `gest:run:${pid}`, false);
+          runnerPointers.delete(pid);
         }
       };
 
-      this.canvas.addEventListener('pointerup', endDrag);
-      this.canvas.addEventListener('pointercancel', endDrag);
-      this.canvas.addEventListener('pointerleave', endDrag);
+      surface.addEventListener('pointerup', endGesture);
+      surface.addEventListener('pointercancel', endGesture);
+      surface.addEventListener('lostpointercapture', endGesture);
     }
 
     bindTouchButton(el, action) {
@@ -742,8 +913,9 @@
       if (moveX === 0 && padMoveX !== 0) moveX = padMoveX;
       s.moveX = Math.max(-1, Math.min(1, moveX));
 
+      const tapJumpHeld = !this.touch.duck && performance.now() < (this._touchJumpTapUntil || 0);
       s.summon = kbSummon || this.touch.summon || padSummon;
-      s.jumpHeld = kbJumpHeld || this.touch.jump || padJumpHeld;
+      s.jumpHeld = kbJumpHeld || this.touch.jump || tapJumpHeld || padJumpHeld;
       s.jumpPressed = kbJumpJust || this.touchJustPressed.jump || padJumpJust;
       s.duckHeld = kbDuckHeld || this.touch.duck || this.touch.down || padDuckHeld;
 

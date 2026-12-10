@@ -466,6 +466,11 @@
       return BushRunMeta.getGearLevel(this.meta, id);
     }
 
+    shouldShowTouchControls() {
+      // Bush Run uses clean direct screen gestures (Tap/Swipe Up = Jump, Swipe Down = Slide/Drop, Swipe Right = Dash) — ZERO on-screen pads!
+      return false;
+    }
+
     refreshMeta() {
       if (this.lockBiomeIndex != null) return;
       this.meta = BushRunMeta.load();
@@ -923,9 +928,9 @@
         if (input.jumpPressed) r.jumpBufferTimer = 0.14;
         else if (r.jumpBufferTimer > 0) r.jumpBufferTimer = Math.max(0, r.jumpBufferTimer - dt);
 
-        // One-way branch drop-through vs Running Speed-Slide!
+        // One-way branch drop-through (Down+Jump OR fresh Swipe-Down while standing on a branch!) vs Running Speed-Slide!
         let dropped = false;
-        if (r.onPlatform && input.duckHeld && input.jumpPressed) {
+        if (r.onPlatform && ((input.duckHeld && input.jumpPressed) || input.downPressed)) {
           r.onPlatform = false;
           r.grounded = false;
           r.ducking = false;

@@ -23,11 +23,11 @@
       this.callbacks = callbacks || {};
       this.cfg = global.DBS.CONFIG;
 
-      this.baseZoom = 0.80;
-      this.zoom = 0.80;
-      this.targetZoom = 0.80;
-      this.viewW = this.cfg.WIDTH / this.zoom; // 720
-      this.viewH = this.cfg.HEIGHT / this.zoom; // 900
+      this.baseZoom = this._getBaseZoom();
+      this.zoom = this.baseZoom;
+      this.targetZoom = this.baseZoom;
+      this.viewW = this.cfg.WIDTH / this.zoom;
+      this.viewH = this.cfg.HEIGHT / this.zoom;
 
       this.animTime = 0;
       this.cameraX = 0;
@@ -159,9 +159,27 @@
       return 0;
     }
 
+    _getBaseZoom() {
+      // Slight camera zoom-in (0.92 vs 0.80) on Landscape Mobile/Tablet so characters & level art feel closer and sharper
+      // while still showing a wide horizontal sightline!
+      return this.cfg && this.cfg.WIDTH >= 820 ? 0.92 : 0.80;
+    }
+
+    _getSecretMaxCamX() {
+      const lv = this.level;
+      const fullMax = lv.worldWidth - this.viewW;
+      if (!this.secretRevealed && lv.secretCameraCapX != null) {
+        // secretCameraCapX was authored for 720px reference viewW (right-edge world boundary = secretCameraCapX + 720).
+        // Keeping the exact same right-edge boundary keeps Secret Koala Grove 100% hidden until you walk past it at ANY screen width!
+        return Math.max(0, Math.min(fullMax, lv.secretCameraCapX + 720 - this.viewW));
+      }
+      return Math.max(0, fullMax);
+    }
+
     reset() {
       const lv = this.level;
       this.animTime = 0;
+      this.baseZoom = this._getBaseZoom();
       this.zoom = this.baseZoom;
       this.targetZoom = this.baseZoom;
       this.viewW = this.cfg.WIDTH / this.zoom;
@@ -805,16 +823,14 @@
         this.lilyPads[i].submergedTimer = 0;
         this.lilyPads[i].dipY = 0;
       }
+      this.baseZoom = this._getBaseZoom();
       this.zoom = this.baseZoom;
       this.targetZoom = this.baseZoom;
       this.viewW = this.cfg.WIDTH / this.zoom;
       this.viewH = this.cfg.HEIGHT / this.zoom;
       this.cameraY = 0;
 
-      const maxCam =
-        !this.secretRevealed && this.level.secretCameraCapX != null
-          ? Math.min(this.level.worldWidth - this.viewW, this.level.secretCameraCapX)
-          : this.level.worldWidth - this.viewW;
+      const maxCam = this._getSecretMaxCamX();
       this.cameraX = Math.max(0, Math.min(maxCam, p.x - this.viewW * 0.36));
     }
 
@@ -2591,24 +2607,20 @@
 
       // Smooth Dynamic Zoom & Look-Ahead Camera (Classic Ambush, Boss Arena, Rapids Barge, Stampede!)
       const activeBarge = this._getActiveRiverBarge();
+      this.baseZoom = this._getBaseZoom();
       const wantZoom =
         activeAmbush && activeAmbush.classicStyle
-          ? 0.94
+          ? Math.max(0.94, this.baseZoom)
           : activeBossArena
-          ? 0.80
+          ? this.baseZoom
           : activeBarge
-          ? 0.80
+          ? this.baseZoom
           : this.baseZoom;
       this.zoom += (wantZoom - this.zoom) * Math.min(1, dt * 3.8);
       this.viewW = this.cfg.WIDTH / this.zoom;
       this.viewH = this.cfg.HEIGHT / this.zoom;
 
-      const maxCamX = Math.max(
-        0,
-        !this.secretRevealed && lv.secretCameraCapX != null
-          ? Math.min(lv.worldWidth - this.viewW, lv.secretCameraCapX)
-          : lv.worldWidth - this.viewW
-      );
+      const maxCamX = this._getSecretMaxCamX();
       let targetCamX = Math.max(
         0,
         Math.min(

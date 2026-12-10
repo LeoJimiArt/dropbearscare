@@ -19,6 +19,11 @@
       this.closeCallStreak = 0;
     }
 
+    shouldShowTouchControls() {
+      // Classic & Overdrive use direct screen touch gestures (Hold Left / Hold Right, fast 2x-tap Dash, Swipe Up Summon) — ZERO on-screen pads!
+      return false;
+    }
+
     reset() {
       super.reset();
       this.player = new global.DBS.Player(this.mode);
