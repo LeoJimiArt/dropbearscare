@@ -209,6 +209,111 @@
     ]
   };
 
+  // ==================== ADAPTIVE DEVICE QUALITY & PERFORMANCE TIER ====================
+  // Automatically runs FULL HIGH QUALITY on PC, Mac, laptops, and high-end tablets,
+  // while enabling targeted mobile-only optimizations on phones (never constraining PC/tablet!).
+  const PERF_STORAGE_KEY = 'dropbear_perf_v1';
+  const PERF = {
+    mode: 'auto', // 'auto' | 'high' | 'mobile'
+    tier: 'high', // resolved: 'high' | 'mobile'
+    isHigh: true,
+    isMobile: false,
+    useCanvasFilters: true,
+    useShadowGlow: true,
+    useBackdropBlur: true,
+    cap60Hz: false,
+    maxParticles: 220,
+    ambientCount: 18,
+    particleScale: 1.0,
+    skipHeavyRadialGlows: false,
+    lowFpsTrim: false,
+
+    _detectAutoTier() {
+      try {
+        const hasTouch =
+          'ontouchstart' in global ||
+          (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
+        if (!hasTouch) return 'high'; // Desktop / Laptop -> ALWAYS FULL HIGH QUALITY!
+        const w = (global.screen && global.screen.width) || global.innerWidth || 1024;
+        const h = (global.screen && global.screen.height) || global.innerHeight || 768;
+        const shortSide = Math.min(w, h);
+        // High-end tablets (iPad / large Android tablets, shortSide >= 768px) -> FULL HIGH QUALITY!
+        // Phones (iPhone / Android phones, shortSide < 768px) -> MOBILE OPTIMIZED TIER!
+        return shortSide < 768 ? 'mobile' : 'high';
+      } catch (e) {
+        return 'high';
+      }
+    },
+
+    load() {
+      try {
+        const saved = localStorage.getItem(PERF_STORAGE_KEY);
+        if (saved === 'auto' || saved === 'high' || saved === 'mobile') {
+          this.mode = saved;
+        }
+      } catch (e) {}
+      this.refresh();
+    },
+
+    setMode(nextMode) {
+      if (nextMode !== 'auto' && nextMode !== 'high' && nextMode !== 'mobile') return this.mode;
+      this.mode = nextMode;
+      try {
+        localStorage.setItem(PERF_STORAGE_KEY, this.mode);
+      } catch (e) {}
+      this.refresh();
+      return this.mode;
+    },
+
+    cycleMode() {
+      const order = ['auto', 'high', 'mobile'];
+      const next = order[(order.indexOf(this.mode) + 1) % order.length];
+      return this.setMode(next);
+    },
+
+    reset() {
+      this.mode = 'auto';
+      try {
+        localStorage.removeItem(PERF_STORAGE_KEY);
+      } catch (e) {}
+      this.refresh();
+    },
+
+    refresh() {
+      this.tier = this.mode === 'auto' ? this._detectAutoTier() : this.mode;
+      this.isHigh = this.tier === 'high';
+      this.isMobile = this.tier === 'mobile';
+      this.useCanvasFilters = this.isHigh;
+      this.useShadowGlow = this.isHigh;
+      this.useBackdropBlur = this.isHigh;
+      this.cap60Hz = this.isMobile;
+      this.maxParticles = this.isMobile ? 44 : 220;
+      this.ambientCount = this.isMobile ? 8 : 18;
+      this.particleScale = this.isMobile ? 0.55 : 1.0;
+      this.skipHeavyRadialGlows = this.isMobile;
+      if (this.isHigh) this.lowFpsTrim = false;
+      this.applyBodyClass();
+    },
+
+    applyBodyClass() {
+      try {
+        if (typeof document !== 'undefined' && document.body && document.body.classList) {
+          document.body.classList.toggle('perf-mobile', this.isMobile);
+          document.body.classList.toggle('perf-high', this.isHigh);
+        }
+      } catch (e) {}
+    },
+
+    getLabel() {
+      if (this.mode === 'auto') {
+        return this.isHigh ? 'AUTO (HIGH)' : 'AUTO (MOBILE)';
+      }
+      return this.mode === 'high' ? 'HIGH' : 'MOBILE';
+    }
+  };
+  PERF.load();
+
   global.DBS = global.DBS || {};
   global.DBS.CONFIG = CONFIG;
+  global.DBS.PERF = PERF;
 })(window);

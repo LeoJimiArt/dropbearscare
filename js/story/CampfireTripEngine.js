@@ -1856,12 +1856,15 @@
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, W, H);
 
-      // Subtle flowing psychedelic N64 aurora curtains across the upper sky
+      // Subtle flowing psychedelic N64 aurora curtains across the upper sky (full 3 bands on PC/Tablet, 2 lean bands on Mobile!)
+      const isMobilePerf = !!(global.DBS && global.DBS.PERF && global.DBS.PERF.isMobile);
+      const auroraBands = isMobilePerf ? 2 : 3;
+      const auroraStep = isMobilePerf ? 44 : 28;
       ctx.save();
-      for (let band = 0; band < 3; band++) {
+      for (let band = 0; band < auroraBands; band++) {
         ctx.beginPath();
         const baseY = horizonY - 170 - band * 55;
-        for (let sx = -20; sx <= W + 20; sx += 28) {
+        for (let sx = -20; sx <= W + 20; sx += auroraStep) {
           const ang = cam.yaw + (sx - W * 0.5) / 410;
           const wave = Math.sin(ang * 2.8 + t * (0.9 + band * 0.3) + band * 2.1) * 32;
           const yPt = baseY + wave;
@@ -1874,10 +1877,11 @@
       }
       ctx.restore();
 
-      // Twinkling N64 starfield mapped smoothly in 360°
+      // Twinkling N64 starfield mapped smoothly in 360° (full 56 stars on PC/Tablet, 30 on Mobile!)
       ctx.save();
       const starAlpha = Math.max(0, 1 - sunriseAlpha * 1.15);
-      for (let i = 0; i < 56; i++) {
+      const starCount = isMobilePerf ? 30 : 56;
+      for (let i = 0; i < starCount; i++) {
         const syaw = ((i * 1.61803) % (Math.PI * 2)) - Math.PI;
         const spitch = 0.08 + ((i * 0.371) % 0.92);
         const dy = this._wrapAngle(syaw - cam.yaw);

@@ -69,9 +69,13 @@
       this.hitRegions = [];
       this._lastFrameTs = 0;
       this._boundLoop = (ts) => this._loop(ts);
-      this._capTo60Hz =
-        'ontouchstart' in window ||
-        (navigator.maxTouchPoints && navigator.maxTouchPoints > 0);
+      this._rollingFrameMs = 16.6;
+      this._lowFpsFrames = 0;
+      this._highFpsFrames = 0;
+      this._cachedMenuVig = null;
+      this._cachedIntroVig = null;
+
+      if (global.DBS.PERF) global.DBS.PERF.applyBodyClass();
 
       this._bindCanvasClicks();
       this._bindUiButtons();
@@ -401,6 +405,18 @@
         });
       }
 
+      if (ui.btnToggleGraphics) {
+        ui.btnToggleGraphics.addEventListener('click', () => {
+          ui.btnToggleGraphics.blur();
+          this.audio.unlock();
+          if (global.DBS.PERF) {
+            global.DBS.PERF.cycleMode();
+          }
+          this._syncAudioUi();
+          this.audio.playTone('ui');
+        });
+      }
+
       if (ui.codeForm && ui.codeInput) {
         ui.codeForm.addEventListener('submit', (e) => {
           e.preventDefault();
@@ -562,6 +578,10 @@
         const allMuted = musicMuted && sfxMuted;
         ui.btnMute.textContent = allMuted ? 'AUDIO: OFF' : musicMuted || sfxMuted ? 'AUDIO: PARTIAL' : 'AUDIO: ON';
         ui.btnMute.setAttribute('aria-pressed', String(allMuted));
+      }
+      if (ui.btnToggleGraphics && global.DBS.PERF) {
+        ui.btnToggleGraphics.textContent = global.DBS.PERF.getLabel();
+        ui.btnToggleGraphics.classList.toggle('is-muted', global.DBS.PERF.isMobile);
       }
     }
 
@@ -1321,14 +1341,30 @@
       }
 
       const elapsedMs = ts - this._lastFrameTs;
-      // On 120Hz ProMotion mobile screens (e.g. iPhone 16 Pro), lock cleanly to every 2nd VSync (60 FPS)
-      // so GPU & battery stay cool with silky frame pacing and zero dropped inputs!
-      if (this._capTo60Hz && elapsedMs > 0 && elapsedMs < 14.8) {
+      const perf = global.DBS.PERF;
+      // On 120Hz ProMotion PHONES (perf.cap60Hz === true), lock cleanly to 60 FPS so GPU & battery stay cool;
+      // Desktops, laptops, and high-end tablets run completely unconstrained!
+      if (perf && perf.cap60Hz && elapsedMs > 0 && elapsedMs < 14.8) {
         return;
       }
 
       this._lastFrameTs = ts;
       const dt = Math.min(Math.max(elapsedMs / 1000, 0.001), 0.05);
+
+      // Mobile-only dynamic FPS watchdog: if a phone dips below ~43 FPS under thermal load,
+      // gently trim non-essential ambient particles without ever affecting PC/tablet!
+      if (perf && perf.isMobile && elapsedMs > 0 && elapsedMs < 120) {
+        this._rollingFrameMs = this._rollingFrameMs * 0.9 + elapsedMs * 0.1;
+        if (this._rollingFrameMs > 23.5) {
+          this._lowFpsFrames++;
+          this._highFpsFrames = 0;
+          if (this._lowFpsFrames > 40 && !perf.lowFpsTrim) perf.lowFpsTrim = true;
+        } else if (this._rollingFrameMs < 18.5) {
+          this._highFpsFrames++;
+          this._lowFpsFrames = 0;
+          if (this._highFpsFrames > 90 && perf.lowFpsTrim) perf.lowFpsTrim = false;
+        }
+      }
 
       this.appTime += dt;
       const inp = this.input.update();
@@ -1475,14 +1511,23 @@
       const fallbackBg = this.assets.get('bgDay');
       const img = customBg || fallbackBg;
 
+      const perf = global.DBS.PERF;
+      const useFilters = !perf || perf.useCanvasFilters;
       ctx.save();
       ctx.globalAlpha = alpha;
       if (img) {
-        ctx.drawImage(img, 0, 0, W, H);
         if (!customBg && stage.fallbackFilter) {
-          // Fast atmospheric dusk/night wash instead of expensive per-frame ctx.filter!
-          ctx.fillStyle = stage.ambientTint || 'rgba(180, 68, 22, 0.24)';
-          ctx.fillRect(0, 0, W, H);
+          if (useFilters) {
+            ctx.filter = stage.fallbackFilter;
+            ctx.drawImage(img, 0, 0, W, H);
+            ctx.filter = 'none';
+          } else {
+            ctx.drawImage(img, 0, 0, W, H);
+            ctx.fillStyle = stage.ambientTint || 'rgba(180, 68, 22, 0.24)';
+            ctx.fillRect(0, 0, W, H);
+          }
+        } else {
+          ctx.drawImage(img, 0, 0, W, H);
         }
       } else {
         ctx.fillStyle = '#1b3019';
@@ -1511,16 +1556,23 @@
       const lx = Math.round(eyes.leftX);
       const rx = Math.round(eyes.rightX);
       const ey = Math.round(eyes.y);
+      const useGlow = !global.DBS.PERF || global.DBS.PERF.useShadowGlow;
 
       ctx.save();
       ctx.fillStyle = col;
-      // Fast 2-layer pixel glow instead of slow iOS ctx.shadowBlur!
-      ctx.globalAlpha = 0.32;
-      ctx.fillRect(lx - 3, ey - 3, size + 6, size + 6);
-      ctx.fillRect(rx - 3, ey - 3, size + 6, size + 6);
-      ctx.globalAlpha = 1;
-      ctx.fillRect(lx, ey, size, size);
-      ctx.fillRect(rx, ey, size, size);
+      if (useGlow) {
+        ctx.shadowColor = col;
+        ctx.shadowBlur = 8;
+        ctx.fillRect(lx, ey, size, size);
+        ctx.fillRect(rx, ey, size, size);
+      } else {
+        ctx.globalAlpha = 0.32;
+        ctx.fillRect(lx - 3, ey - 3, size + 6, size + 6);
+        ctx.fillRect(rx - 3, ey - 3, size + 6, size + 6);
+        ctx.globalAlpha = 1;
+        ctx.fillRect(lx, ey, size, size);
+        ctx.fillRect(rx, ey, size, size);
+      }
       ctx.restore();
     }
 
@@ -1592,18 +1644,26 @@
 
       this.effects.drawAmbient(ctx, this.cfg.STAGES[0]);
 
-      // 2. Warning sign eyes snap open at t=0.45s! (Fast 2-layer glow, zero shadowBlur!)
+      // 2. Warning sign eyes snap open at t=0.45s! (Full glow on HIGH; fast 2-layer glow on MOBILE)
       if (t > 0.45) {
         const blink = t < 0.75 && Math.floor(t * 20) % 2 === 0;
         if (!blink) {
+          const useGlow = !global.DBS.PERF || global.DBS.PERF.useShadowGlow;
           ctx.save();
           ctx.fillStyle = t > 1.32 ? '#ff2b1a' : '#ffe033';
-          ctx.globalAlpha = 0.34;
-          ctx.fillRect(8, 423, 13, 13);
-          ctx.fillRect(31, 423, 13, 13);
-          ctx.globalAlpha = 1;
-          ctx.fillRect(11, 426, 7, 7);
-          ctx.fillRect(34, 426, 7, 7);
+          if (useGlow) {
+            ctx.shadowColor = ctx.fillStyle;
+            ctx.shadowBlur = 10;
+            ctx.fillRect(11, 426, 7, 7);
+            ctx.fillRect(34, 426, 7, 7);
+          } else {
+            ctx.globalAlpha = 0.34;
+            ctx.fillRect(8, 423, 13, 13);
+            ctx.fillRect(31, 423, 13, 13);
+            ctx.globalAlpha = 1;
+            ctx.fillRect(11, 426, 7, 7);
+            ctx.fillRect(34, 426, 7, 7);
+          }
           ctx.restore();
         }
       }
@@ -1800,13 +1860,16 @@
       const storyFocused = this.menuSection === 'story';
       const pulse = 0.5 + 0.5 * Math.sin(this.appTime * 5.2);
 
-      // Darkened original forest backdrop + sleek vignette
+      // Darkened original forest backdrop + cached sleek vignette (zero per-frame gradient allocation!)
       this.drawStageBackground(ctx, 0, 1);
-      const vig = ctx.createLinearGradient(0, 0, 0, H);
-      vig.addColorStop(0, 'rgba(6, 14, 9, 0.84)');
-      vig.addColorStop(0.5, 'rgba(7, 16, 10, 0.70)');
-      vig.addColorStop(1, 'rgba(5, 11, 7, 0.90)');
-      ctx.fillStyle = vig;
+      if (!this._cachedMenuVig) {
+        const vig = ctx.createLinearGradient(0, 0, 0, H);
+        vig.addColorStop(0, 'rgba(6, 14, 9, 0.84)');
+        vig.addColorStop(0.5, 'rgba(7, 16, 10, 0.70)');
+        vig.addColorStop(1, 'rgba(5, 11, 7, 0.90)');
+        this._cachedMenuVig = vig;
+      }
+      ctx.fillStyle = this._cachedMenuVig;
       ctx.fillRect(0, 0, W, H);
 
       this.effects.drawAmbient(ctx, this.cfg.STAGES[0]);
@@ -1829,11 +1892,20 @@
       const stH = 280; // ends y = 362
 
       if (storyFocused) {
+        const useGlow = !global.DBS.PERF || global.DBS.PERF.useShadowGlow;
         ctx.save();
-        this._roundRectPath(ctx, cardX - 3, stY - 3, cardW + 6, stH + 6, 15);
-        ctx.strokeStyle = 'rgba(255, 210, 43, 0.32)';
-        ctx.lineWidth = 4;
-        ctx.stroke();
+        if (useGlow) {
+          ctx.shadowColor = 'rgba(255, 210, 43, 0.38)';
+          ctx.shadowBlur = 20;
+          this._roundRectPath(ctx, cardX, stY, cardW, stH, 12);
+          ctx.fillStyle = 'rgba(14, 38, 32, 0.96)';
+          ctx.fill();
+        } else {
+          this._roundRectPath(ctx, cardX - 3, stY - 3, cardW + 6, stH + 6, 15);
+          ctx.strokeStyle = 'rgba(255, 210, 43, 0.32)';
+          ctx.lineWidth = 4;
+          ctx.stroke();
+        }
         ctx.restore();
       }
 
@@ -2433,16 +2505,23 @@
           ctx.drawImage(flyBear, Math.round(flyX - 28), Math.round(y + 22 + Math.sin(t * 6) * 5), 56, 36);
         }
       } else {
-        // Vertical bush diorama (aspect-correct cover-crop, zero ctx.filter CPU stall!)
+        // Vertical bush diorama (full sepia/hue filter on PC/Tablet; fast sunset wash on Mobile!)
         const bg = this.assets.get('bgDay');
         if (bg && bg.naturalWidth > 0) {
+          const useFilters = !global.DBS.PERF || global.DBS.PERF.useCanvasFilters;
           const srcW = bg.naturalWidth;
           const srcH = Math.min(bg.naturalHeight, Math.round(srcW * (h / w)));
           const srcY = Math.round((bg.naturalHeight - srcH) * 0.72);
-          ctx.drawImage(bg, 0, srcY, srcW, srcH, x, y, w, h);
-          if (mode.id === 'overdrive') {
-            ctx.fillStyle = 'rgba(195, 58, 18, 0.34)';
-            ctx.fillRect(x, y, w, h);
+          if (mode.id === 'overdrive' && useFilters) {
+            ctx.filter = 'sepia(0.32) hue-rotate(-20deg) saturate(1.4) brightness(0.75)';
+            ctx.drawImage(bg, 0, srcY, srcW, srcH, x, y, w, h);
+            ctx.filter = 'none';
+          } else {
+            ctx.drawImage(bg, 0, srcY, srcW, srcH, x, y, w, h);
+            if (mode.id === 'overdrive') {
+              ctx.fillStyle = 'rgba(195, 58, 18, 0.34)';
+              ctx.fillRect(x, y, w, h);
+            }
           }
         }
 
@@ -2808,6 +2887,7 @@
       settingsModal: document.getElementById('settingsModal'),
       btnToggleMusic: document.getElementById('btnToggleMusic'),
       btnToggleSfx: document.getElementById('btnToggleSfx'),
+      btnToggleGraphics: document.getElementById('btnToggleGraphics'),
       codeForm: document.getElementById('codeForm'),
       codeInput: document.getElementById('codeInput'),
       btnCodeApply: document.getElementById('btnCodeApply'),

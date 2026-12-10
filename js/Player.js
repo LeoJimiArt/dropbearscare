@@ -180,14 +180,20 @@
     display(ctx, assets) {
       const f = this.mode.features;
 
-      // Draw crisp mini-dash afterimages (fast pure-alpha silhouette, zero ctx.filter!)
+      // Draw crisp mini-dash afterimages (golden ctx.filter on HIGH/PC/Tablet; pure-alpha on Mobile!)
+      const useFilters = !global.DBS.PERF || global.DBS.PERF.useCanvasFilters;
       if (this.afterimages.length > 0) {
         for (let i = 0; i < this.afterimages.length; i++) {
           const g = this.afterimages[i];
           const ghostSprite = g.facing < 0 ? assets.get('playerLeft') : assets.get('playerRight');
           if (!ghostSprite) continue;
           ctx.save();
-          ctx.globalAlpha = g.alpha * 0.52;
+          if (useFilters) {
+            ctx.globalAlpha = g.alpha * 0.65;
+            ctx.filter = 'hue-rotate(35deg) saturate(1.8) brightness(1.3)';
+          } else {
+            ctx.globalAlpha = g.alpha * 0.52;
+          }
           ctx.drawImage(
             ghostSprite,
             Math.round(g.x - this.size / 2),

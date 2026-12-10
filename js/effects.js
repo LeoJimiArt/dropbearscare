@@ -71,6 +71,15 @@
       this.bannerTimer = duration || 2.6;
     }
 
+    _pushParticle(pt) {
+      const perf = global.DBS && global.DBS.PERF;
+      const cap = perf ? perf.maxParticles : 220;
+      if (this.particles.length >= cap) {
+        this.particles.shift();
+      }
+      this.particles.push(pt);
+    }
+
     spawnTelegraph(x, isAlpha) {
       this.telegraphs.push({
         x: x,
@@ -78,10 +87,11 @@
         maxTimer: 0.48,
         isAlpha: !!isAlpha
       });
-      // Leaf burst from top canopy
-      const count = isAlpha ? 10 : 6;
+      // Leaf burst from top canopy (full count on PC/tablet, lean count on mobile!)
+      const scale = global.DBS && global.DBS.PERF ? global.DBS.PERF.particleScale : 1;
+      const count = Math.max(2, Math.round((isAlpha ? 10 : 6) * scale));
       for (let i = 0; i < count; i++) {
-        this.particles.push({
+        this._pushParticle({
           x: x + (Math.random() - 0.5) * 34,
           y: 8 + Math.random() * 18,
           vx: (Math.random() - 0.5) * 90,
@@ -96,7 +106,7 @@
     }
 
     spawnSummonSpark(x, y, superCharged) {
-      this.particles.push({
+      this._pushParticle({
         x: x + (Math.random() - 0.5) * 56,
         y: y + (Math.random() - 0.5) * 40,
         vx: (Math.random() - 0.5) * 30,
@@ -110,11 +120,12 @@
     }
 
     spawnBurst(x, y, color, count) {
-      const n = count || 12;
+      const scale = global.DBS && global.DBS.PERF ? global.DBS.PERF.particleScale : 1;
+      const n = Math.max(3, Math.round((count || 12) * scale));
       for (let i = 0; i < n; i++) {
         const angle = (Math.PI * 2 * i) / n + Math.random() * 0.4;
         const speed = 70 + Math.random() * 150;
-        this.particles.push({
+        this._pushParticle({
           x: x,
           y: y,
           vx: Math.cos(angle) * speed,
@@ -129,8 +140,10 @@
     }
 
     spawnDashTrail(x, y, dir) {
-      for (let i = 0; i < 6; i++) {
-        this.particles.push({
+      const scale = global.DBS && global.DBS.PERF ? global.DBS.PERF.particleScale : 1;
+      const n = Math.max(3, Math.round(6 * scale));
+      for (let i = 0; i < n; i++) {
+        this._pushParticle({
           x: x - dir * (i * 6),
           y: y + (Math.random() - 0.5) * 50,
           vx: -dir * (30 + Math.random() * 50),
@@ -233,12 +246,15 @@
 
     drawAmbient(ctx, stage) {
       if (!stage) return;
+      const perf = global.DBS && global.DBS.PERF;
+      if (perf && perf.lowFpsTrim) return; // Mobile thermal/FPS watchdog trims ambient first
+      const limit = perf ? Math.min(this.ambient.length, perf.ambientCount) : this.ambient.length;
       const colors = stage.leafColors || ['#7ea832', '#5c8524', '#9ec246'];
       ctx.save();
-      for (let i = 0; i < this.ambient.length; i++) {
+      ctx.globalAlpha = stage.emberMode ? 0.8 : 0.65;
+      for (let i = 0; i < limit; i++) {
         const a = this.ambient[i];
         ctx.fillStyle = colors[a.colorIndex % colors.length];
-        ctx.globalAlpha = stage.emberMode ? 0.8 : 0.65;
         ctx.fillRect(Math.round(a.x), Math.round(a.y), a.size, a.size);
       }
       ctx.restore();
