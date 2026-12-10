@@ -565,8 +565,17 @@
     }
 
     shouldShowTouchControls() {
-      // Show translucent PS5 overlay ONLY inside playable Story stages (keeps World Map & cutscenes 100% unobstructed!)
-      return this.hasActiveStage();
+      // Display on-screen touch controls ONLY during active Story gameplay!
+      // Hidden on World 1 Map, Intro/Ending cutscenes, Stage Clear tally & transitions so users navigate via direct touch.
+      return (
+        this.subState === SUB.PLATFORMER ||
+        this.subState === SUB.HAMMOCK ||
+        this.subState === SUB.STARLIGHT ||
+        this.subState === SUB.SPACE ||
+        this.subState === SUB.CAMPFIRE ||
+        this.subState === SUB.BOSS ||
+        this.subState === SUB.SEGMENT
+      );
     }
 
     canRetryFromCheckpoint() {

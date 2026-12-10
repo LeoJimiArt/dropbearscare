@@ -213,14 +213,9 @@
     _bindUiButtons() {
       const ui = this.ui;
 
-      // Handheld 4-Way Thumb-Roll D-Pad
-      if (ui.touchDpad) {
-        this.input.bindTouchDpad(ui.touchDpad, {
-          up: ui.touchDpadUp,
-          down: ui.touchDpadDown,
-          left: ui.touchDpadLeft,
-          right: ui.touchDpadRight
-        });
+      // Smooth Virtual Analog Joystick
+      if (ui.touchJoystick) {
+        this.input.bindTouchJoystick(ui.touchJoystick, ui.touchJoystickKnob);
       }
 
       // Handheld Shoulder & Mode Action Buttons (Full Control Parity!)
@@ -566,12 +561,20 @@
     _syncTouchOverlayState() {
       const ui = this.ui;
       const hideForGamepad = !!(this.input && this.input.gamepadConnected);
+      const anyUiOpen = !!(
+        this.utilityOpen ||
+        this.controlsOpen ||
+        this.settingsOpen ||
+        this.bushShopOpen ||
+        this.rotateOverlayOpen
+      );
       const controllerAllowsTouch =
         !this.activeController ||
         typeof this.activeController.shouldShowTouchControls !== 'function' ||
         this.activeController.shouldShowTouchControls();
-      const hideForMenu = this.state !== STATE.GAME || !controllerAllowsTouch || this.utilityOpen;
-      if (hideForMenu || hideForGamepad || !this.touchRailsVisible) {
+      const hideForMenu = this.state !== STATE.GAME || !controllerAllowsTouch || anyUiOpen;
+      const touchControlsLive = this.touchRailsVisible && !hideForGamepad && !hideForMenu;
+      if (!touchControlsLive) {
         if (this.input && typeof this.input.clearTouch === 'function') {
           this.input.clearTouch();
         }
@@ -587,8 +590,8 @@
         ui.touchRailRight.classList.toggle('is-menu-hidden', hideForMenu);
       }
       if (ui.cabinetShell) {
-        // Keep full-screen mobile canvas active whenever touch mode is on (even when controller is paired on phone!)
         ui.cabinetShell.classList.toggle('has-touch-rails', this.touchRailsVisible);
+        ui.cabinetShell.classList.toggle('is-touch-live', touchControlsLive);
       }
     }
 
@@ -885,11 +888,11 @@
         },
         touch: {
           story: [
-            ['MOVE / CLIMB / MAP', [['D-PAD', 'ps-bumper']]],
+            ['MOVE / CLIMB', [['JOYSTICK', 'ps-bumper']]],
             ['JUMP / WALL-KICK', [['✕', 'ps-x']]],
-            ['DASH / AIR-DASH', [['□', 'ps-sq'], ['2X ◀/▶', 'ps-bumper']]],
-            ['SLIDE / FAST-FALL', [['○', 'ps-o'], ['D-DOWN', 'ps-bumper']]],
-            ['ACT / BACK / PAUSE', [['△', 'ps-tri'], ['↩', 'ps-bumper'], ['⏸', 'ps-bumper']]]
+            ['DASH / AIR-DASH', [['□', 'ps-sq'], ['2X FLICK', 'ps-bumper']]],
+            ['SLIDE / FAST-FALL', [['○', 'ps-o'], ['STICK DOWN', 'ps-bumper']]],
+            ['MENUS & MAP', [['TAP DIRECTLY', 'ps-bumper']]]
           ],
           bushrun: [
             ['JUMP / DOUBLE-JUMP', [['✕', 'ps-x']]],
@@ -898,8 +901,8 @@
             ['PAUSE / BACK', [['⏸', 'ps-bumper'], ['↩', 'ps-bumper']]]
           ],
           vertical: [
-            ['MOVE HERO', [['D-PAD ◀/▶', 'ps-bumper'], ['DRAG', 'ps-bumper']]],
-            ['MINI-DASH (OVERDRIVE)', [['□', 'ps-sq'], ['2X ◀/▶', 'ps-bumper']]],
+            ['MOVE HERO', [['JOYSTICK', 'ps-bumper'], ['DRAG', 'ps-bumper']]],
+            ['MINI-DASH (OVERDRIVE)', [['□', 'ps-sq'], ['2X FLICK', 'ps-bumper']]],
             ['SUMMON BONUS', [['HOLD △', 'ps-tri']]],
             ['PAUSE / BACK', [['⏸', 'ps-bumper'], ['↩', 'ps-bumper']]]
           ]
@@ -1512,10 +1515,14 @@
         this._updateState(dt, inp);
       }
 
-      // Reactive touch overlay sync (auto-hides on World Map / Cutscenes, auto-shows inside playable stages!)
+      // Reactive touch overlay sync (shows ONLY during active gameplay; auto-hides on Menus, Settings, World Map & Cutscenes!)
       const wantsTouchNow =
         this.state === STATE.GAME &&
         !this.utilityOpen &&
+        !this.controlsOpen &&
+        !this.settingsOpen &&
+        !this.bushShopOpen &&
+        !this.rotateOverlayOpen &&
         (!this.activeController ||
           typeof this.activeController.shouldShowTouchControls !== 'function' ||
           this.activeController.shouldShowTouchControls());
@@ -3073,11 +3080,8 @@
       touchShoulderPause: document.getElementById('touchShoulderPause'),
       touchShoulderBack: document.getElementById('touchShoulderBack'),
       btnMobileFullscreen: document.getElementById('btnMobileFullscreen'),
-      touchDpad: document.getElementById('touchDpad'),
-      touchDpadUp: document.getElementById('touchDpadUp'),
-      touchDpadDown: document.getElementById('touchDpadDown'),
-      touchDpadLeft: document.getElementById('touchDpadLeft'),
-      touchDpadRight: document.getElementById('touchDpadRight'),
+      touchJoystick: document.getElementById('touchJoystick'),
+      touchJoystickKnob: document.getElementById('touchJoystickKnob'),
       touchRunLeftSlide: document.getElementById('touchRunLeftSlide'),
       touchRunLeftDash: document.getElementById('touchRunLeftDash'),
       touchAct: document.getElementById('touchAct'),

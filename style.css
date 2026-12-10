@@ -342,11 +342,11 @@ body {
   cursor: pointer;
 }
 
-/* ==================== TRANSLUCENT PS5-STYLE FLOATING OVERLAY CONTROLS ==================== */
-/* Full-screen canvas underneath; low-transparency PS5 DualSense buttons float softly over the corners! */
+/* ==================== POLISHED ASPECT-PRESERVING MOBILE SHELL & OVERLAY CONTROLS ==================== */
+/* Canvas ALWAYS maintains its exact 576:720 (4:5) pixel ratio — NEVER stretched! */
 .cabinet-shell.has-touch-rails {
   position: relative;
-  padding: 0;
+  padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
   gap: 0;
 }
 
@@ -358,14 +358,15 @@ body {
   min-height: 0;
 }
 
-/* Mobile / Touch Flexible Canvas: fills screen edge-to-edge without wasted sidebars! */
+/* Preserve exact 576:720 aspect ratio on EVERY screen (zero sprite or UI stretching!) */
 .cabinet-shell.has-touch-rails #gameCanvas {
-  aspect-ratio: auto;
-  width: 100%;
+  aspect-ratio: 576 / 720;
+  width: auto;
   height: 100%;
-  max-width: min(100%, calc(100dvh * 1.42));
-  border: none;
-  border-radius: 0;
+  max-width: 100%;
+  max-height: 100%;
+  border: 2px solid #2b472d;
+  border-radius: 8px;
 }
 
 .handheld-rail {
@@ -446,7 +447,7 @@ body {
 }
 
 /* Mode-Adaptive Switching driven by #cabinetShell[data-touch-layout] & [data-mode-id] */
-.dpad-pad,
+.joystick-base,
 .runner-left-pad,
 .action-diamond,
 .runner-right-pad,
@@ -455,9 +456,9 @@ body {
   pointer-events: none;
 }
 
-.cabinet-shell[data-touch-layout="platformer"] .dpad-pad,
-.cabinet-shell[data-touch-layout="vertical"] .dpad-pad {
-  display: grid;
+.cabinet-shell[data-touch-layout="platformer"] .joystick-base,
+.cabinet-shell[data-touch-layout="vertical"] .joystick-base {
+  display: flex;
 }
 
 .cabinet-shell[data-touch-layout="runner"] .runner-left-pad {
@@ -480,83 +481,67 @@ body {
   display: none;
 }
 
-/* Low-Transparency Tactile 4-Way Thumb-Roll D-Pad */
-.dpad-pad {
-  width: clamp(134px, 22vw, 168px);
-  height: clamp(134px, 22vw, 168px);
-  grid-template-columns: 1fr 1fr 1fr;
-  grid-template-rows: 1fr 1fr 1fr;
-  padding: 5px;
-  border-radius: 50%;
-  background: rgba(8, 14, 10, 0.28);
-  border: 1.5px solid rgba(255, 255, 255, 0.22);
-  opacity: 0.48;
-  pointer-events: auto;
-  touch-action: none;
+/* Sleek Translucent PS5-Style Virtual Analog Joystick */
+.joystick-base {
   position: relative;
-  transition: opacity 0.08s ease;
-}
-
-.dpad-pad:active,
-.dpad-pad:has(.is-active) {
-  opacity: 0.88;
-}
-
-.dpad-arm {
-  font-family: system-ui, -apple-system, sans-serif;
-  font-size: 18px;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.92);
-  border: 1.5px solid rgba(255, 255, 255, 0.34);
-  background: rgba(16, 26, 18, 0.56);
-  display: flex;
+  width: clamp(128px, 22vw, 158px);
+  height: clamp(128px, 22vw, 158px);
+  border-radius: 50%;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
-  touch-action: none;
+  background: radial-gradient(circle at 50% 50%, rgba(18, 30, 22, 0.34) 0%, rgba(8, 14, 10, 0.62) 100%);
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.55);
+  opacity: 0.52;
   pointer-events: auto;
-  transition: background 0.06s ease, border-color 0.06s ease;
+  touch-action: none;
+  transition: opacity 0.08s ease, border-color 0.08s ease;
 }
 
-.dpad-up {
-  grid-column: 2;
-  grid-row: 1;
-  border-radius: 10px 10px 3px 3px;
-  border-bottom-width: 1px;
+.joystick-base.is-active {
+  opacity: 0.92;
+  border-color: rgba(130, 194, 255, 0.82);
 }
 
-.dpad-down {
-  grid-column: 2;
-  grid-row: 3;
-  border-radius: 3px 3px 10px 10px;
-  border-top-width: 1px;
+.joy-tick {
+  position: absolute;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 10px;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.34);
+  pointer-events: none;
+  transition: color 0.06s ease;
 }
 
-.dpad-left {
-  grid-column: 1;
-  grid-row: 2;
-  border-radius: 10px 3px 3px 10px;
-  border-right-width: 1px;
+.joy-tick-up { top: 8px; left: 50%; transform: translateX(-50%); }
+.joy-tick-down { bottom: 8px; left: 50%; transform: translateX(-50%); }
+.joy-tick-left { left: 9px; top: 50%; transform: translateY(-50%); }
+.joy-tick-right { right: 9px; top: 50%; transform: translateY(-50%); }
+
+.joystick-base[data-joy-up="1"] .joy-tick-up,
+.joystick-base[data-joy-down="1"] .joy-tick-down,
+.joystick-base[data-joy-left="1"] .joy-tick-left,
+.joystick-base[data-joy-right="1"] .joy-tick-right {
+  color: #82c2ff;
 }
 
-.dpad-right {
-  grid-column: 3;
-  grid-row: 2;
-  border-radius: 3px 10px 10px 3px;
-  border-left-width: 1px;
+.joystick-knob {
+  width: 46%;
+  height: 46%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 34%, rgba(232, 244, 255, 0.9) 0%, rgba(110, 145, 168, 0.72) 52%, rgba(28, 42, 54, 0.92) 100%);
+  border: 2px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.58), inset 0 2px 5px rgba(255, 255, 255, 0.35);
+  pointer-events: none;
+  will-change: transform;
+  transform: translate3d(0px, 0px, 0);
+  transition: transform 0.11s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.08s ease;
 }
 
-.dpad-center {
-  grid-column: 2;
-  grid-row: 2;
-  background: rgba(12, 20, 14, 0.48);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-}
-
-.dpad-arm.is-active {
-  background: rgba(110, 180, 255, 0.72);
+.joystick-base.is-active .joystick-knob {
+  transition: border-color 0.08s ease;
   border-color: #ffffff;
-  color: #ffffff;
+  background: radial-gradient(circle at 38% 34%, rgba(255, 255, 255, 0.98) 0%, rgba(110, 186, 255, 0.88) 55%, rgba(34, 78, 126, 0.95) 100%);
 }
 
 /* Low-Transparency PS5 DualSense Overlay Face Buttons (✕, ○, □, △) */
@@ -1318,14 +1303,14 @@ body {
     top: max(46px, calc(env(safe-area-inset-top) + 42px));
   }
 
-  .dpad-pad {
-    width: clamp(124px, 34dvh, 154px);
-    height: clamp(124px, 34dvh, 154px);
+  .joystick-base {
+    width: clamp(120px, 34dvh, 148px);
+    height: clamp(120px, 34dvh, 148px);
   }
 
   .action-diamond {
-    width: clamp(134px, 37dvh, 164px);
-    height: clamp(134px, 37dvh, 164px);
+    width: clamp(132px, 37dvh, 160px);
+    height: clamp(132px, 37dvh, 160px);
   }
 
   .ps-face-sm {
@@ -1345,23 +1330,20 @@ body {
   }
 }
 
-/* Portrait Overlay Tweaks (Classic, Overdrive, Bush Run & Portrait Story Fallback!) */
+/* Portrait Mobile Layout: Exact 4:5 Ratio + Dedicated Bottom Control Deck During Active Gameplay! */
 @media (orientation: portrait) {
-  .cabinet-shell.has-touch-rails #gameCanvas {
-    max-width: 100%;
-    width: 100%;
-    height: 100%;
-    aspect-ratio: auto;
+  .cabinet-shell.has-touch-rails.is-touch-live .stage-frame {
+    padding-bottom: clamp(144px, 21dvh, 178px);
   }
 
-  .dpad-pad {
-    width: 132px;
-    height: 132px;
+  .joystick-base {
+    width: 128px;
+    height: 128px;
   }
 
   .action-diamond {
-    width: 142px;
-    height: 142px;
+    width: 138px;
+    height: 138px;
   }
 
   .diamond-btn {
@@ -1398,8 +1380,10 @@ body {
   }
 }
 
+/* Tall screens (aspect narrower than 4:5): fit cleanly to width with auto height — NEVER stretch! */
 @media (max-aspect-ratio: 4 / 5) {
-  .cabinet-shell:not(.has-touch-rails) #gameCanvas {
+  #gameCanvas,
+  .cabinet-shell.has-touch-rails #gameCanvas {
     width: 100%;
     height: auto;
   }

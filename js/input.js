@@ -37,6 +37,8 @@
         confirm: false,
         back: false,
         pause: false,
+        joyX: 0,
+        joyY: 0,
         dragging: false,
         dragTargetX: null,
         activePointerId: null
@@ -182,6 +184,8 @@
         this.touch[actions[i]] = false;
       }
       this._touchHoldSources = Object.create(null);
+      this.touch.joyX = 0;
+      this.touch.joyY = 0;
       this.touch.dragging = false;
       this.touch.activePointerId = null;
       this.touch.dragTargetX = null;
@@ -322,6 +326,122 @@
         activePointers.clear();
         el.classList.remove('is-active');
       });
+    }
+
+    /**
+     * Smooth 360° Virtual Analog Joystick with pointer capture & deadzone tuning!
+     * Feeds smooth analog `touch.joyX` / `touch.joyY` PLUS crisp directional booleans (`left/right/up/down`).
+     */
+    bindTouchJoystick(baseEl, knobEl) {
+      if (!baseEl) return;
+      let activePid = null;
+      const joyKey = `joy:${baseEl.id || 'main'}`;
+
+      const applyStick = (nx, ny, dxPx, dyPx, active) => {
+        // Clamp unit vector cleanly within circle
+        const mag = Math.hypot(nx, ny);
+        const clampedMag = Math.min(1, mag);
+        const ux = mag > 0.0001 ? (nx / mag) * clampedMag : 0;
+        const uy = mag > 0.0001 ? (ny / mag) * clampedMag : 0;
+
+        // Smooth analog deadzone (0.16)
+        const dead = 0.16;
+        let outX = 0;
+        let outY = 0;
+        if (clampedMag > dead) {
+          const scaled = (clampedMag - dead) / (1 - dead);
+          outX = (ux / clampedMag) * scaled;
+          outY = (uy / clampedMag) * scaled;
+        }
+
+        this.touch.joyX = active ? outX : 0;
+        this.touch.joyY = active ? outY : 0;
+
+        // Directional actuation: responsive horizontal (0.22), deliberate vertical (0.40) to prevent accidental crouch while running!
+        const ax = Math.abs(outX);
+        const ay = Math.abs(outY);
+        const left = active && outX < -0.22 && ax >= ay * 0.42;
+        const right = active && outX > 0.22 && ax >= ay * 0.42;
+        const up = active && outY < -0.40 && ay >= ax * 0.52;
+        const down = active && outY > 0.40 && ay >= ax * 0.52;
+
+        this._setTouchSource('left', joyKey, left);
+        this._setTouchSource('right', joyKey, right);
+        this._setTouchSource('up', joyKey, up);
+        this._setTouchSource('down', joyKey, down);
+
+        baseEl.classList.toggle('is-active', !!active);
+        baseEl.setAttribute('data-joy-left', left ? '1' : '0');
+        baseEl.setAttribute('data-joy-right', right ? '1' : '0');
+        baseEl.setAttribute('data-joy-up', up ? '1' : '0');
+        baseEl.setAttribute('data-joy-down', down ? '1' : '0');
+        if (knobEl) {
+          knobEl.style.transform = `translate3d(${Math.round(dxPx)}px, ${Math.round(dyPx)}px, 0)`;
+        }
+      };
+
+      const updateFromEvent = (e) => {
+        const rect = baseEl.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const cx = rect.left + rect.width * 0.5;
+        const cy = rect.top + rect.height * 0.5;
+        const maxR = Math.min(rect.width, rect.height) * 0.34;
+        const rawDx = e.clientX - cx;
+        const rawDy = e.clientY - cy;
+        const dist = Math.hypot(rawDx, rawDy);
+        const clampDist = Math.min(maxR, dist);
+        const dxPx = dist > 0.001 ? (rawDx / dist) * clampDist : 0;
+        const dyPx = dist > 0.001 ? (rawDy / dist) * clampDist : 0;
+        const nx = maxR > 0 ? dxPx / maxR : 0;
+        const ny = maxR > 0 ? dyPx / maxR : 0;
+        applyStick(nx, ny, dxPx, dyPx, true);
+      };
+
+      const resetStick = () => {
+        activePid = null;
+        applyStick(0, 0, 0, 0, false);
+      };
+
+      baseEl.addEventListener(
+        'pointerdown',
+        (e) => {
+          e.preventDefault();
+          this.lastDevice = 'touch';
+          this.onUserInteraction();
+          const pid = e.pointerId != null ? e.pointerId : 'mouse';
+          if (activePid !== null && activePid !== pid) return;
+          activePid = pid;
+          try {
+            if (baseEl.setPointerCapture && e.pointerId != null) baseEl.setPointerCapture(e.pointerId);
+          } catch (err) {}
+          this._vibrateTap();
+          updateFromEvent(e);
+        },
+        { passive: false }
+      );
+
+      baseEl.addEventListener(
+        'pointermove',
+        (e) => {
+          const pid = e.pointerId != null ? e.pointerId : 'mouse';
+          if (activePid !== pid) return;
+          e.preventDefault();
+          updateFromEvent(e);
+        },
+        { passive: false }
+      );
+
+      const endStick = (e) => {
+        const pid = e && e.pointerId != null ? e.pointerId : 'mouse';
+        if (activePid !== pid) return;
+        if (e) e.preventDefault();
+        resetStick();
+      };
+
+      baseEl.addEventListener('pointerup', endStick, { passive: false });
+      baseEl.addEventListener('pointercancel', endStick, { passive: false });
+      baseEl.addEventListener('lostpointercapture', endStick, { passive: false });
+      this._touchResetters.push(resetStick);
     }
 
     /**
@@ -608,8 +728,16 @@
       s.downPressed = kbDownJust || this.touchJustPressed.down || padDownJust;
 
       let moveX = 0;
-      if (kbLeft || this.touch.left) moveX -= 1;
-      if (kbRight || this.touch.right) moveX += 1;
+      if (kbLeft) moveX -= 1;
+      if (kbRight) moveX += 1;
+      if (moveX === 0) {
+        if (Math.abs(this.touch.joyX || 0) > 0.01) {
+          moveX = this.touch.joyX;
+        } else {
+          if (this.touch.left) moveX -= 1;
+          if (this.touch.right) moveX += 1;
+        }
+      }
       if (moveX === 0 && padMoveX !== 0) moveX = padMoveX;
       s.moveX = Math.max(-1, Math.min(1, moveX));
 
