@@ -184,7 +184,11 @@
 
     _bindCanvasClicks() {
       this.canvas.addEventListener('click', (e) => {
-        if (this.controlsOpen || this.settingsOpen || this.bushShopOpen) return;
+        if (this.utilityOpen) {
+          this.setUtilityDrawer(false);
+          return;
+        }
+        if (this.controlsOpen || this.settingsOpen || this.bushShopOpen || this.rotateOverlayOpen) return;
         this.audio.unlock();
         const rect = this.canvas.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
@@ -296,8 +300,16 @@
         ui.btnPause.addEventListener('click', () => {
           ui.btnPause.blur();
           this.audio.unlock();
-          this.setUtilityDrawer(false);
-          this._togglePause();
+          if (this.state === STATE.PAUSED && this.pausedByControls) {
+            // Convert auto-pause (from utility drawer) directly into full Pause menu with zero flicker
+            this.pausedByControls = false;
+            this.setUtilityDrawer(false);
+            this.audio.playTone('ui');
+            this._syncExternalHud();
+          } else {
+            this.setUtilityDrawer(false);
+            this._togglePause();
+          }
         });
       }
 
@@ -305,8 +317,8 @@
         ui.btnControls.addEventListener('click', () => {
           ui.btnControls.blur();
           this.audio.unlock();
-          this.setUtilityDrawer(false);
           this.toggleControlsModal();
+          if (this.utilityOpen) this.setUtilityDrawer(false);
         });
       }
 
@@ -348,8 +360,8 @@
           e.stopPropagation();
           btn.blur();
           this.audio.unlock();
-          this.setUtilityDrawer(false);
           this.toggleSettingsModal();
+          if (this.utilityOpen) this.setUtilityDrawer(false);
         });
       };
       openSettingsHandler(ui.btnSettingsFab);
@@ -554,7 +566,16 @@
     _syncTouchOverlayState() {
       const ui = this.ui;
       const hideForGamepad = !!(this.input && this.input.gamepadConnected);
-      const hideForMenu = this.state !== STATE.GAME;
+      const controllerAllowsTouch =
+        !this.activeController ||
+        typeof this.activeController.shouldShowTouchControls !== 'function' ||
+        this.activeController.shouldShowTouchControls();
+      const hideForMenu = this.state !== STATE.GAME || !controllerAllowsTouch || this.utilityOpen;
+      if (hideForMenu || hideForGamepad || !this.touchRailsVisible) {
+        if (this.input && typeof this.input.clearTouch === 'function') {
+          this.input.clearTouch();
+        }
+      }
       if (ui.touchRailLeft) {
         ui.touchRailLeft.classList.toggle('is-hidden', !this.touchRailsVisible);
         ui.touchRailLeft.classList.toggle('is-gamepad-hidden', hideForGamepad);
@@ -732,7 +753,9 @@
     }
 
     setUtilityDrawer(open) {
-      this.utilityOpen = !!open;
+      const next = !!open;
+      if (this.utilityOpen === next) return;
+      this.utilityOpen = next;
       if (this.ui.utilityDrawer) {
         this.ui.utilityDrawer.classList.toggle('is-open', this.utilityOpen);
         this.ui.utilityDrawer.setAttribute('aria-hidden', String(!this.utilityOpen));
@@ -741,6 +764,8 @@
         this.ui.btnUtilityToggle.setAttribute('aria-expanded', String(this.utilityOpen));
         this.ui.btnUtilityToggle.textContent = this.utilityOpen ? '✕' : '☰';
       }
+      this._syncModalPauseState();
+      this._syncTouchOverlayState();
     }
 
     _selectControlMethod(methodId, userInitiated) {
@@ -925,10 +950,12 @@
     }
 
     _syncModalPauseState() {
-      const anyModalOpen = this.controlsOpen || this.settingsOpen || this.bushShopOpen || this.rotateOverlayOpen;
+      const anyModalOpen =
+        this.controlsOpen || this.settingsOpen || this.bushShopOpen || this.rotateOverlayOpen || this.utilityOpen;
       if (anyModalOpen && this.state === STATE.GAME) {
         this.state = STATE.PAUSED;
         this.pausedByControls = true;
+        if (this.input && typeof this.input.clearTouch === 'function') this.input.clearTouch();
         this.audio.duckMusic(true);
         this._syncExternalHud();
       } else if (!anyModalOpen && this.pausedByControls && this.state === STATE.PAUSED) {
@@ -941,9 +968,10 @@
 
     setControlsModal(open) {
       if (this.controlsOpen === open) return;
+      this.controlsOpen = open;
       if (open && this.settingsOpen) this.setSettingsModal(false);
       if (open && this.bushShopOpen) this.setBushShopModal(false);
-      this.controlsOpen = open;
+      if (open && this.utilityOpen) this.setUtilityDrawer(false);
 
       if (open) {
         const mode = this.getModeConfig();
@@ -974,9 +1002,10 @@
 
     setSettingsModal(open) {
       if (this.settingsOpen === open) return;
+      this.settingsOpen = open;
       if (open && this.controlsOpen) this.setControlsModal(false);
       if (open && this.bushShopOpen) this.setBushShopModal(false);
-      this.settingsOpen = open;
+      if (open && this.utilityOpen) this.setUtilityDrawer(false);
 
       if (open) {
         this._syncAudioUi();
@@ -1012,9 +1041,10 @@
 
     setBushShopModal(open) {
       if (this.bushShopOpen === open) return;
+      this.bushShopOpen = open;
       if (open && this.controlsOpen) this.setControlsModal(false);
       if (open && this.settingsOpen) this.setSettingsModal(false);
-      this.bushShopOpen = open;
+      if (open && this.utilityOpen) this.setUtilityDrawer(false);
 
       if (open) {
         this._renderBushShop();
@@ -1334,8 +1364,16 @@
       }
 
       if (ui.btnPause) {
-        ui.btnPause.disabled = !(this.state === STATE.GAME || this.state === STATE.PAUSED);
-        ui.btnPause.textContent = this.state === STATE.PAUSED ? 'RESUME' : 'PAUSE';
+        const inPlayableStage =
+          !this.activeController ||
+          typeof this.activeController.hasActiveStage !== 'function' ||
+          this.activeController.hasActiveStage();
+        const isManualPause = this.state === STATE.PAUSED && !this.pausedByControls;
+        ui.btnPause.disabled = !(
+          (this.state === STATE.GAME || this.state === STATE.PAUSED) &&
+          inPlayableStage
+        );
+        ui.btnPause.textContent = isManualPause ? 'RESUME' : 'PAUSE';
       }
 
       // Swap translucent PS5 overlay layouts cleanly & enforce Story-only landscape lock!
@@ -1417,6 +1455,10 @@
         if (inp.pausePressed || inp.backPressed) {
           this.setSettingsModal(false);
         }
+      } else if (this.utilityOpen) {
+        if (inp.pausePressed || inp.backPressed) {
+          this.setUtilityDrawer(false);
+        }
       } else if (inp.controlsPressed) {
         this.toggleControlsModal();
       } else if (this.controlsOpen && (inp.pausePressed || inp.backPressed)) {
@@ -1429,8 +1471,20 @@
 
       this._updateControllerBadge();
 
-      if (!this.controlsOpen && !this.settingsOpen && !this.bushShopOpen && !this.rotateOverlayOpen) {
+      if (!this.controlsOpen && !this.settingsOpen && !this.bushShopOpen && !this.rotateOverlayOpen && !this.utilityOpen) {
         this._updateState(dt, inp);
+      }
+
+      // Reactive touch overlay sync (auto-hides on World Map / Cutscenes, auto-shows inside playable stages!)
+      const wantsTouchNow =
+        this.state === STATE.GAME &&
+        !this.utilityOpen &&
+        (!this.activeController ||
+          typeof this.activeController.shouldShowTouchControls !== 'function' ||
+          this.activeController.shouldShowTouchControls());
+      if (wantsTouchNow !== this._lastTouchShown) {
+        this._lastTouchShown = wantsTouchNow;
+        this._syncTouchOverlayState();
       }
 
       this._render();
@@ -1493,7 +1547,12 @@
         if (inp.pausePressed || inp.confirmPressed) {
           this._togglePause();
         } else if (inp.backPressed) {
-          this.returnToMenu();
+          const isStoryStage =
+            this.activeController &&
+            typeof this.activeController.hasActiveStage === 'function' &&
+            this.activeController.hasActiveStage();
+          if (isStoryStage) this.returnToStoryMap();
+          else this.returnToMenu();
         }
         return;
       }
@@ -1520,7 +1579,10 @@
       }
 
       if (this.state === STATE.GAME && this.activeController) {
-        if (inp.pausePressed) {
+        const isPlayableStage =
+          typeof this.activeController.hasActiveStage !== 'function' ||
+          this.activeController.hasActiveStage();
+        if (inp.pausePressed || (inp.backPressed && isPlayableStage)) {
           if (
             typeof this.activeController.handlePauseOrEscape === 'function' &&
             this.activeController.handlePauseOrEscape()
@@ -1639,7 +1701,15 @@
       } else if (this.state === STATE.PAUSED && this.activeController) {
         this.activeController.renderWorld(ctx, true);
         this.activeController.renderHud(ctx);
-        this._drawPausedOverlay(ctx, W, H);
+        const modalCovering =
+          this.pausedByControls &&
+          (this.utilityOpen || this.controlsOpen || this.settingsOpen || this.bushShopOpen || this.rotateOverlayOpen);
+        if (modalCovering) {
+          ctx.fillStyle = 'rgba(4, 10, 6, 0.36)';
+          ctx.fillRect(0, 0, W, H);
+        } else {
+          this._drawPausedOverlay(ctx, W, H);
+        }
       } else if (this.state === STATE.OVER && this.activeController) {
         this._drawGameOver(ctx, W, H);
       }
@@ -2678,9 +2748,22 @@
         this.setSettingsModal(true);
       });
 
-      this._drawMenuButton(ctx, W / 2 - 135, 376, 270, 46, '#ff4b2b', 'MAIN MENU', () => {
-        this.returnToMenu();
-      });
+      const isStoryStage =
+        this.activeController &&
+        typeof this.activeController.hasActiveStage === 'function' &&
+        this.activeController.hasActiveStage();
+      if (isStoryStage) {
+        this._drawMenuButton(ctx, W / 2 - 135, 376, 130, 46, '#5cd6ff', 'WORLD MAP', () => {
+          this.returnToStoryMap();
+        });
+        this._drawMenuButton(ctx, W / 2 + 5, 376, 130, 46, '#ff4b2b', 'MAIN MENU', () => {
+          this.returnToMenu();
+        });
+      } else {
+        this._drawMenuButton(ctx, W / 2 - 135, 376, 270, 46, '#ff4b2b', 'MAIN MENU', () => {
+          this.returnToMenu();
+        });
+      }
 
       // Live Character Select right inside Pause for Bush Run, Overdrive & Story Mode!
       if (mode && mode.id !== 'classic') {
@@ -2723,6 +2806,8 @@
         return;
       }
       this.effects.reset();
+      this.hitRegions.length = 0;
+      this.pausedByControls = false;
       this.audio.duckMusic(false);
       this.state = STATE.GAME;
       this.activeController.returnToWorldMap();

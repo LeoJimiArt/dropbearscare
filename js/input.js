@@ -42,6 +42,7 @@
         activePointerId: null
       };
       this._touchHoldSources = Object.create(null);
+      this._touchResetters = [];
       this.touchJustPressed = {
         left: false,
         right: false,
@@ -171,6 +172,10 @@
       });
     }
 
+    clearTouch() {
+      this._clearAllTouch();
+    }
+
     _clearAllTouch() {
       const actions = ['left', 'right', 'up', 'down', 'summon', 'jump', 'duck', 'dash', 'confirm', 'back', 'pause'];
       for (let i = 0; i < actions.length; i++) {
@@ -180,6 +185,11 @@
       this.touch.dragging = false;
       this.touch.activePointerId = null;
       this.touch.dragTargetX = null;
+      if (this._touchResetters) {
+        for (let i = 0; i < this._touchResetters.length; i++) {
+          this._touchResetters[i]();
+        }
+      }
     }
 
     _setTouchSource(action, sourceKey, active) {
@@ -308,6 +318,10 @@
       el.addEventListener('pointerup', release, { passive: false });
       el.addEventListener('pointercancel', release, { passive: false });
       el.addEventListener('lostpointercapture', release, { passive: false });
+      this._touchResetters.push(() => {
+        activePointers.clear();
+        el.classList.remove('is-active');
+      });
     }
 
     /**
@@ -411,6 +425,13 @@
       dpadEl.addEventListener('pointerup', endPointer, { passive: false });
       dpadEl.addEventListener('pointercancel', endPointer, { passive: false });
       dpadEl.addEventListener('lostpointercapture', endPointer, { passive: false });
+      this._touchResetters.push(() => {
+        pointers.clear();
+        const names = ['left', 'right', 'up', 'down'];
+        for (let i = 0; i < names.length; i++) {
+          if (arms[names[i]]) arms[names[i]].classList.remove('is-active');
+        }
+      });
     }
 
     _vibrateTap() {

@@ -564,6 +564,11 @@
       return !!(this.platformer || this.hammock || this.starlight || this.spaceFloat || this.campfireTrip || this.kingBoss);
     }
 
+    shouldShowTouchControls() {
+      // Show translucent PS5 overlay ONLY inside playable Story stages (keeps World Map & cutscenes 100% unobstructed!)
+      return this.hasActiveStage();
+    }
+
     canRetryFromCheckpoint() {
       if (this.subState === SUB.HAMMOCK && this.lastHammockCarry) return true;
       if (this.platformer && (this.platformer.checkpointReached || this.platformer.summitCheckpointReached)) {
