@@ -1,0 +1,460 @@
+@font-face {
+  font-family: "PressStart2P";
+  src: url("PressStart2P-Regular.ttf") format("truetype");
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 20%, #162617 0%, #080e0a 68%, #040605 100%);
+  color: #edf5ed;
+  font-family: "PressStart2P", monospace;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+/* Rock-solid layout container: NO top bar, canvas never jumps or resizes across modes! */
+.cabinet-shell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+  gap: 8px;
+}
+
+.stage-frame {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#gameCanvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: 100%;
+  aspect-ratio: 576 / 720;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  border: 3px solid #2b472d;
+  border-radius: 8px;
+  background: #070c08;
+  box-shadow:
+    0 0 0 2px #040805,
+    0 16px 44px rgba(0, 0, 0, 0.78);
+  touch-action: none;
+}
+
+/* Floating Fixed Utility Menu (completely out of document flow — ZERO layout shift!) */
+.utility-anchor {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pad-pill {
+  display: none;
+  font-size: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(14, 42, 22, 0.92);
+  color: #42e66a;
+  border: 2px solid #42e66a;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+.pad-pill.is-connected {
+  display: inline-block;
+}
+
+.utility-fab {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  border: 2px solid #3c613f;
+  background: rgba(12, 22, 14, 0.88);
+  color: #e4f5e5;
+  font-family: "PressStart2P", monospace;
+  font-size: 16px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(4px);
+  transition: transform 0.08s ease, border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.utility-fab:hover {
+  background: rgba(24, 42, 27, 0.96);
+  border-color: #78bd7c;
+}
+
+.utility-fab:active {
+  transform: translateY(1px);
+}
+
+.utility-fab:focus-visible {
+  outline: 2px solid #ffd22b;
+  outline-offset: 2px;
+}
+
+.utility-drawer {
+  position: absolute;
+  top: 48px;
+  right: 0;
+  width: 214px;
+  padding: 10px;
+  border-radius: 8px;
+  background: rgba(9, 17, 11, 0.96);
+  border: 2px solid #3f6642;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.78);
+  display: none;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.utility-drawer.is-open {
+  display: flex;
+}
+
+.utility-drawer-title {
+  font-size: 8px;
+  color: #ffd22b;
+  letter-spacing: 0.8px;
+  padding: 2px 2px 6px;
+  border-bottom: 1px solid #243b26;
+}
+
+.drawer-btn {
+  font-family: "PressStart2P", monospace;
+  font-size: 8px;
+  padding: 9px 10px;
+  border-radius: 5px;
+  border: 2px solid #355438;
+  background: #132216;
+  color: #e5f3e6;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.06s ease;
+}
+
+.drawer-btn:hover:not(:disabled) {
+  background: #1d3521;
+  border-color: #6fb374;
+}
+
+.drawer-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.drawer-btn:disabled {
+  opacity: 0.36;
+  cursor: not-allowed;
+}
+
+.drawer-btn-accent {
+  border-color: #5b8756;
+  color: #d8f8ce;
+}
+
+.drawer-btn-close {
+  text-align: center;
+  border-color: #ff5b3a;
+  color: #ffb8a8;
+  padding: 7px 10px;
+}
+
+/* Adaptive Mobile / Tablet Touch Deck */
+.touch-deck {
+  width: 100%;
+  max-width: 576px;
+  padding: 2px 2px 0;
+  flex-shrink: 0;
+}
+
+.touch-deck.is-hidden,
+.touch-layout.is-hidden {
+  display: none;
+}
+
+.touch-layout {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.touch-cluster {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.arcade-btn {
+  font-family: "PressStart2P", monospace;
+  border-radius: 12px;
+  border: 3px solid #3a5b3c;
+  background: linear-gradient(180deg, #1f3321 0%, #101c12 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 0 #080f09;
+  cursor: pointer;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.05s ease, box-shadow 0.05s ease, filter 0.08s ease;
+}
+
+.arcade-btn.is-active,
+.arcade-btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #080f09;
+  filter: brightness(1.25);
+}
+
+.arcade-dir {
+  width: 74px;
+  height: 60px;
+  font-size: 22px;
+}
+
+.arcade-summon,
+.arcade-jump {
+  min-width: 122px;
+  height: 60px;
+  padding: 0 14px;
+  font-size: 11px;
+  border-color: #42e66a;
+  background: linear-gradient(180deg, #1d572c 0%, #0f3018 100%);
+  color: #d9ffe2;
+}
+
+.arcade-duck {
+  min-width: 112px;
+  height: 60px;
+  padding: 0 14px;
+  font-size: 11px;
+  border-color: #ffd22b;
+  background: linear-gradient(180deg, #5c4911 0%, #2f2407 100%);
+  color: #fff2b8;
+}
+
+.arcade-duck-sm {
+  min-width: 78px;
+  height: 60px;
+  padding: 0 8px;
+  font-size: 9px;
+  border-color: #ffd22b;
+  background: linear-gradient(180deg, #5c4911 0%, #2f2407 100%);
+  color: #fff2b8;
+}
+
+.arcade-jump-sm {
+  min-width: 82px;
+  height: 60px;
+  padding: 0 8px;
+  font-size: 9px;
+  border-color: #42e66a;
+  background: linear-gradient(180deg, #1d572c 0%, #0f3018 100%);
+  color: #d9ffe2;
+}
+
+/* Minimal Tabbed Controls Modal */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(4, 9, 6, 0.78);
+  backdrop-filter: blur(5px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.modal-backdrop.is-open {
+  display: flex;
+}
+
+.modal-sheet {
+  width: 100%;
+  max-width: 460px;
+  max-height: 82dvh;
+  display: flex;
+  flex-direction: column;
+  background: #0c160e;
+  border: 2px solid #3c613f;
+  border-radius: 12px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.82);
+  overflow: hidden;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  background: #111f14;
+  border-bottom: 1px solid #243d26;
+}
+
+.modal-header h2 {
+  margin: 0;
+  font-size: 11px;
+  color: #ffd22b;
+  letter-spacing: 0.04em;
+}
+
+.ctrl-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  padding: 10px 14px 8px;
+  background: #0f1b11;
+  border-bottom: 1px solid #1e3420;
+}
+
+.ctrl-tab {
+  font-family: "PressStart2P", monospace;
+  font-size: 7px;
+  padding: 8px 4px;
+  border-radius: 6px;
+  border: 1px solid #29442b;
+  background: rgba(255, 255, 255, 0.03);
+  color: #9cb89f;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  white-space: nowrap;
+}
+
+.ctrl-tab:hover {
+  color: #e6f5e7;
+  border-color: #4a784d;
+}
+
+.ctrl-tab.is-active {
+  background: #ffd22b;
+  border-color: #ffd22b;
+  color: #101d12;
+}
+
+.modal-body {
+  padding: 14px 16px 16px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ctrl-panel[hidden] {
+  display: none;
+}
+
+.ctrl-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ctrl-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 8px;
+  line-height: 1.5;
+  color: #dce8dc;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  padding-bottom: 9px;
+}
+
+.ctrl-list li:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.ctrl-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.ctrl-list kbd {
+  font-family: "PressStart2P", monospace;
+  font-size: 7.5px;
+  padding: 5px 7px;
+  border-radius: 5px;
+  background: #162819;
+  border: 1px solid #3f6642;
+  color: #ffd22b;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .cabinet-shell {
+    padding: max(6px, env(safe-area-inset-top)) 6px max(8px, env(safe-area-inset-bottom));
+    gap: 5px;
+  }
+
+  .arcade-dir {
+    width: 66px;
+    height: 54px;
+    font-size: 20px;
+  }
+
+  .arcade-summon,
+  .arcade-jump,
+  .arcade-duck {
+    min-width: 104px;
+    height: 54px;
+    font-size: 10px;
+  }
+
+  .ctrl-tabs {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .ctrl-list li {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+}
+
+@media (max-aspect-ratio: 4 / 5) {
+  #gameCanvas {
+    width: 100%;
+    height: auto;
+  }
+}

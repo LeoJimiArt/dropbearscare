@@ -1,0 +1,9 @@
+Introducing DROP BEAR SCARE, a fast-paced reaction game where the player faces up against the all too real, Australian Drop Bear. In this minigame the objective is to dodge the Bears for as long as possible, gaining a high score. From the starting menu press the right button  to start the game. 
+Drop bears will begin falling from the treetops, use the joystick to move the player left and right to avoid being hit. Each time a Bear passes the player you gain 1 score point. The player can ‘summon’ extra score points by pressing the right button. Be warned, this only works when the player is still, making it more difficult to evade the bears. 
+If you are hit the game is over. From the game over screen you can press the middle button  to play again or return to the menu by pressing the left button.
+
+If game slows after extended runtime restart sketch.
+
+
+
+

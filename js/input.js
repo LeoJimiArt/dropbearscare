@@ -1,0 +1,455 @@
+/**
+ * DROP BEAR SCARE 2.0 - Unified Input Manager
+ * Simultaneous Keyboard, Phone/Touch, and Controller (Gamepad API) support.
+ *
+ * Includes:
+ * - Double-tap mini-dash detection (Left/Right tap-tap on Keyboard, Touch Pad,
+ *   or Gamepad D-pad / Left Stick flick-flick!)
+ * - Vertical Dodge inputs (Left/Right/Summon) AND Side-Scroller inputs (Jump/Duck)
+ * - Any-key / any-button detection for the animated Startup Splash Screen
+ */
+(function (global) {
+  'use strict';
+
+  class InputManager {
+    constructor(canvas, onUserInteraction) {
+      this.canvas = canvas;
+      this.onUserInteraction = onUserInteraction || function () {};
+
+      this.keys = Object.create(null);
+      this.justPressedKeys = Object.create(null);
+
+      // Double-tap tracker (works identically across keyboard, touch, gamepad)
+      this._lastTapDir = 0;
+      this._lastTapTime = 0;
+      this._pendingMiniDashDir = 0;
+
+      // Touch button virtual states
+      this.touch = {
+        left: false,
+        right: false,
+        summon: false,
+        jump: false,
+        duck: false,
+        dragging: false,
+        dragTargetX: null,
+        activePointerId: null
+      };
+      this.touchJustPressed = {
+        confirm: false,
+        back: false,
+        jump: false,
+        any: false
+      };
+
+      // Gamepad states
+      this.gamepadConnected = false;
+      this.gamepadName = '';
+      this.prevPadButtons = [];
+      this.prevAxisX = 0;
+      this.prevAxisY = 0;
+
+      this.lastDevice = this._detectTouchPrimary() ? 'touch' : 'keyboard';
+
+      // Per-frame unified snapshot
+      this.state = {
+        moveX: 0,
+        left: false,
+        right: false,
+        leftPressed: false,
+        rightPressed: false,
+        upPressed: false,
+        upHeld: false,
+        downPressed: false,
+        summon: false,
+        jumpPressed: false,
+        jumpHeld: false,
+        duckHeld: false,
+        miniDashDir: 0, // -1 left mini-dash, +1 right mini-dash, 0 none
+        dashPressed: false, // Dedicated one-button Dash (Shift / X / K / Gamepad RB/RT)
+        confirmPressed: false,
+        backPressed: false,
+        pausePressed: false,
+        mutePressed: false,
+        controlsPressed: false,
+        modePrevPressed: false,
+        modeNextPressed: false,
+        anyPressed: false,
+        dragTargetX: null
+      };
+
+      this._bindKeyboard();
+      this._bindGamepadEvents();
+      this._bindCanvasTouch();
+    }
+
+    _detectTouchPrimary() {
+      return (
+        'ontouchstart' in window ||
+        (navigator.maxTouchPoints && navigator.maxTouchPoints > 0)
+      );
+    }
+
+    _registerDirectionTap(dir) {
+      const now = performance.now();
+      const windowMs = global.DBS.CONFIG.PLAYER.doubleTapWindowMs || 265;
+      if (this._lastTapDir === dir && now - this._lastTapTime <= windowMs) {
+        this._pendingMiniDashDir = dir;
+        // Reset so a 3rd tap doesn't immediately chain another dash
+        this._lastTapDir = 0;
+        this._lastTapTime = 0;
+      } else {
+        this._lastTapDir = dir;
+        this._lastTapTime = now;
+      }
+    }
+
+    _bindKeyboard() {
+      window.addEventListener(
+        'keydown',
+        (e) => {
+          const code = e.code || e.key;
+          if (
+            ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', ' '].includes(code) ||
+            ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(e.key)
+          ) {
+            e.preventDefault();
+          }
+
+          if (!this.keys[code]) {
+            this.justPressedKeys[code] = true;
+            this.justPressedKeys.__ANY__ = true;
+
+            if (code === 'ArrowLeft' || code === 'KeyA') {
+              this._registerDirectionTap(-1);
+            } else if (code === 'ArrowRight' || code === 'KeyD') {
+              this._registerDirectionTap(1);
+            }
+          }
+
+          this.keys[code] = true;
+          this.lastDevice = 'keyboard';
+          this.onUserInteraction();
+        },
+        { passive: false }
+      );
+
+      window.addEventListener('keyup', (e) => {
+        const code = e.code || e.key;
+        this.keys[code] = false;
+      });
+
+      window.addEventListener('blur', () => {
+        this.keys = Object.create(null);
+        this.touch.left = false;
+        this.touch.right = false;
+        this.touch.summon = false;
+        this.touch.jump = false;
+        this.touch.duck = false;
+        this.touch.dragging = false;
+        this.touch.dragTargetX = null;
+      });
+    }
+
+    _bindGamepadEvents() {
+      window.addEventListener('gamepadconnected', (e) => {
+        this.gamepadConnected = true;
+        this.gamepadName = (e.gamepad && e.gamepad.id) || 'Controller';
+        this.lastDevice = 'gamepad';
+        this.onUserInteraction();
+      });
+
+      window.addEventListener('gamepaddisconnected', () => {
+        const pads = this._getActiveGamepads();
+        this.gamepadConnected = pads.length > 0;
+        this.gamepadName = pads[0] ? pads[0].id : '';
+      });
+    }
+
+    _bindCanvasTouch() {
+      if (!this.canvas) return;
+
+      const toGameX = (clientX) => {
+        const rect = this.canvas.getBoundingClientRect();
+        if (!rect.width) return null;
+        return ((clientX - rect.left) / rect.width) * global.DBS.CONFIG.WIDTH;
+      };
+
+      this.canvas.addEventListener('pointerdown', (e) => {
+        this.onUserInteraction();
+        if (e.pointerType === 'touch') {
+          this.lastDevice = 'touch';
+          this.touchJustPressed.any = true;
+          this.touch.dragging = true;
+          this.touch.activePointerId = e.pointerId;
+          this.touch.dragTargetX = toGameX(e.clientX);
+        }
+      });
+
+      this.canvas.addEventListener('pointermove', (e) => {
+        if (this.touch.dragging && e.pointerId === this.touch.activePointerId) {
+          this.touch.dragTargetX = toGameX(e.clientX);
+        }
+      });
+
+      const endDrag = (e) => {
+        if (e.pointerId === this.touch.activePointerId) {
+          this.touch.dragging = false;
+          this.touch.activePointerId = null;
+          this.touch.dragTargetX = null;
+        }
+      };
+
+      this.canvas.addEventListener('pointerup', endDrag);
+      this.canvas.addEventListener('pointercancel', endDrag);
+      this.canvas.addEventListener('pointerleave', endDrag);
+    }
+
+    bindTouchButton(el, action) {
+      if (!el) return;
+
+      const press = (e) => {
+        e.preventDefault();
+        this.lastDevice = 'touch';
+        this.onUserInteraction();
+        this.touchJustPressed.any = true;
+        el.classList.add('is-active');
+
+        if (!this.touch[action]) {
+          if (action === 'left') this._registerDirectionTap(-1);
+          if (action === 'right') this._registerDirectionTap(1);
+          if (action === 'jump') this.touchJustPressed.jump = true;
+        }
+        this.touch[action] = true;
+      };
+
+      const release = (e) => {
+        if (e) e.preventDefault();
+        el.classList.remove('is-active');
+        this.touch[action] = false;
+      };
+
+      el.addEventListener('pointerdown', press, { passive: false });
+      el.addEventListener('pointerup', release, { passive: false });
+      el.addEventListener('pointercancel', release, { passive: false });
+      el.addEventListener('pointerleave', release, { passive: false });
+    }
+
+    _getActiveGamepads() {
+      if (!navigator.getGamepads) return [];
+      const list = navigator.getGamepads();
+      const active = [];
+      for (let i = 0; i < list.length; i++) {
+        if (list[i] && list[i].connected) active.push(list[i]);
+      }
+      return active;
+    }
+
+    _kDown(...codes) {
+      for (let i = 0; i < codes.length; i++) {
+        if (this.keys[codes[i]]) return true;
+      }
+      return false;
+    }
+
+    _kJust(...codes) {
+      for (let i = 0; i < codes.length; i++) {
+        if (this.justPressedKeys[codes[i]]) return true;
+      }
+      return false;
+    }
+
+    update() {
+      const s = this.state;
+
+      // 1. Keyboard
+      const kbLeft = this._kDown('ArrowLeft', 'KeyA');
+      const kbRight = this._kDown('ArrowRight', 'KeyD');
+      const kbLeftJust = this._kJust('ArrowLeft', 'KeyA');
+      const kbRightJust = this._kJust('ArrowRight', 'KeyD');
+      const kbUpHeld = this._kDown('ArrowUp', 'KeyW');
+      const kbUpJust = this._kJust('ArrowUp', 'KeyW');
+      const kbDownJust = this._kJust('ArrowDown', 'KeyS');
+      const kbSummon = this._kDown('Digit3', 'Numpad3', 'Space', 'ArrowUp', 'KeyW');
+      const kbJumpHeld = this._kDown('Space', 'ArrowUp', 'KeyW', 'Digit3', 'Numpad3');
+      const kbJumpJust = this._kJust('Space', 'ArrowUp', 'KeyW', 'Digit3', 'Numpad3');
+      const kbDuckHeld = this._kDown('ArrowDown', 'KeyS');
+      const kbDashJust = this._kJust('ShiftLeft', 'ShiftRight', 'KeyX', 'KeyK');
+      const kbConfirmJust = this._kJust('Digit2', 'Numpad2', 'Enter', 'Space');
+      const kbBackJust = this._kJust('Digit1', 'Numpad1', 'Backspace');
+      const kbPauseJust = this._kJust('Escape', 'KeyP');
+      const kbMuteJust = this._kJust('KeyM');
+      const kbControlsJust = this._kJust('KeyC', 'KeyH');
+      const kbModePrevJust = this._kJust('ArrowLeft', 'KeyA', 'ArrowUp', 'KeyW');
+      const kbModeNextJust = this._kJust('ArrowRight', 'KeyD', 'ArrowDown', 'KeyS');
+      const kbAnyJust = !!this.justPressedKeys.__ANY__;
+
+      // 2. Gamepad
+      let padMoveX = 0;
+      let padLeft = false;
+      let padRight = false;
+      let padSummon = false;
+      let padJumpHeld = false;
+      let padJumpJust = false;
+      let padDuckHeld = false;
+      let padDashJust = false;
+      let padConfirmJust = false;
+      let padBackJust = false;
+      let padPauseJust = false;
+      let padModePrevJust = false;
+      let padModeNextJust = false;
+      let padLeftJust = false;
+      let padRightJust = false;
+      let padUpJust = false;
+      let padDownJust = false;
+      let padAnyJust = false;
+
+      const pads = this._getActiveGamepads();
+      if (pads.length > 0) {
+        const pad = pads[0];
+        this.gamepadConnected = true;
+        this.gamepadName = pad.id || 'Controller';
+
+        const btns = pad.buttons || [];
+        const isDown = (idx) => !!(btns[idx] && (btns[idx].pressed || btns[idx].value > 0.5));
+        const wasDown = (idx) => !!this.prevPadButtons[idx];
+        const just = (idx) => isDown(idx) && !wasDown(idx);
+
+        for (let i = 0; i < btns.length; i++) {
+          if (just(i)) {
+            padAnyJust = true;
+            break;
+          }
+        }
+
+        const axX = pad.axes && pad.axes.length > 0 ? pad.axes[0] : 0;
+        const axY = pad.axes && pad.axes.length > 1 ? pad.axes[1] : 0;
+        const deadzone = 0.22;
+
+        if (Math.abs(axX) > deadzone) {
+          padMoveX = ((Math.abs(axX) - deadzone) / (1 - deadzone)) * Math.sign(axX);
+          padLeft = axX < -deadzone;
+          padRight = axX > deadzone;
+          this.lastDevice = 'gamepad';
+        }
+
+        // Stick flick & D-pad double-tap detection for mini-dash
+        const stickLeftFlick = axX < -0.62 && this.prevAxisX >= -0.62;
+        const stickRightFlick = axX > 0.62 && this.prevAxisX <= 0.62;
+        const dpadLeftJust = just(14);
+        const dpadRightJust = just(15);
+
+        if (dpadLeftJust || stickLeftFlick) this._registerDirectionTap(-1);
+        if (dpadRightJust || stickRightFlick) this._registerDirectionTap(1);
+
+        if (isDown(14)) {
+          padLeft = true;
+          padMoveX = -1;
+          this.lastDevice = 'gamepad';
+        }
+        if (isDown(15)) {
+          padRight = true;
+          padMoveX = 1;
+          this.lastDevice = 'gamepad';
+        }
+
+        padSummon = isDown(2) || isDown(3) || isDown(5) || isDown(7) || isDown(12);
+        padJumpHeld = isDown(0) || isDown(2) || isDown(12);
+        padJumpJust = just(0) || just(2) || just(12);
+        padDuckHeld = isDown(1) || isDown(13) || axY > 0.55;
+        padDashJust = just(4) || just(5) || just(7);
+        padConfirmJust = just(0) || just(9);
+        padBackJust = just(1) || just(8);
+        padPauseJust = just(9);
+
+        const stickUpJust = axY < -0.55 && this.prevAxisY >= -0.55;
+        const stickDownJust = axY > 0.55 && this.prevAxisY <= 0.55;
+
+        padLeftJust = dpadLeftJust || stickLeftFlick;
+        padRightJust = dpadRightJust || stickRightFlick;
+        padUpJust = just(12) || stickUpJust;
+        padDownJust = just(13) || stickDownJust;
+
+        padModePrevJust = padLeftJust || padUpJust;
+        padModeNextJust = padRightJust || padDownJust;
+
+        if (padAnyJust) {
+          this.lastDevice = 'gamepad';
+          this.onUserInteraction();
+        }
+
+        this.prevPadButtons = btns.map((b) => !!(b && (b.pressed || b.value > 0.5)));
+        this.prevAxisX = axX;
+        this.prevAxisY = axY;
+      } else {
+        this.gamepadConnected = false;
+      }
+
+      // 3. Combine snapshot
+      s.left = kbLeft || this.touch.left || padLeft;
+      s.right = kbRight || this.touch.right || padRight;
+      s.leftPressed = kbLeftJust || padLeftJust;
+      s.rightPressed = kbRightJust || padRightJust;
+      s.upPressed = kbUpJust || padUpJust;
+      s.upHeld = kbUpHeld || this.touch.jump || padJumpHeld;
+      s.downPressed = kbDownJust || padDownJust;
+
+      let moveX = 0;
+      if (kbLeft || this.touch.left) moveX -= 1;
+      if (kbRight || this.touch.right) moveX += 1;
+      if (moveX === 0 && padMoveX !== 0) moveX = padMoveX;
+      s.moveX = Math.max(-1, Math.min(1, moveX));
+
+      s.summon = kbSummon || this.touch.summon || padSummon;
+      s.jumpHeld = kbJumpHeld || this.touch.jump || padJumpHeld;
+      s.jumpPressed = kbJumpJust || this.touchJustPressed.jump || padJumpJust;
+      s.duckHeld = kbDuckHeld || this.touch.duck || padDuckHeld;
+
+      s.miniDashDir = this._pendingMiniDashDir;
+      this._pendingMiniDashDir = 0;
+      s.dashPressed = kbDashJust || padDashJust;
+
+      s.confirmPressed = kbConfirmJust || this.touchJustPressed.confirm || padConfirmJust;
+      s.backPressed = kbBackJust || this.touchJustPressed.back || padBackJust;
+      s.pausePressed = kbPauseJust || padPauseJust;
+      s.mutePressed = kbMuteJust;
+      s.controlsPressed = kbControlsJust;
+      s.modePrevPressed = kbModePrevJust || padModePrevJust;
+      s.modeNextPressed = kbModeNextJust || padModeNextJust;
+      s.anyPressed = kbAnyJust || this.touchJustPressed.any || padAnyJust;
+      s.dragTargetX = this.touch.dragging ? this.touch.dragTargetX : null;
+
+      // Clear momentary latches
+      this.justPressedKeys = Object.create(null);
+      this.touchJustPressed.confirm = false;
+      this.touchJustPressed.back = false;
+      this.touchJustPressed.jump = false;
+      this.touchJustPressed.any = false;
+
+      return s;
+    }
+
+    vibrate(ms, gamepadMagnitude) {
+      try {
+        if (navigator.vibrate) navigator.vibrate(ms);
+      } catch (e) {}
+
+      try {
+        const pads = this._getActiveGamepads();
+        if (pads.length > 0 && pads[0].vibrationActuator && pads[0].vibrationActuator.playEffect) {
+          pads[0].vibrationActuator
+            .playEffect('dual-rumble', {
+              startDelay: 0,
+              duration: ms,
+              weakMagnitude: gamepadMagnitude || 0.35,
+              strongMagnitude: (gamepadMagnitude || 0.35) * 0.7
+            })
+            .catch(() => {});
+        }
+      } catch (e) {}
+    }
+  }
+
+  global.DBS = global.DBS || {};
+  global.DBS.InputManager = InputManager;
+})(window);

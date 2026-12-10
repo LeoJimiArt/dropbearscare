@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#080e0a" />
+    <title>DROP BEAR SCARE 2.0</title>
+    <link rel="icon" type="image/png" href="thumb.png" />
+    <link rel="stylesheet" type="text/css" href="style.css" />
+  </head>
+  <body>
+    <!-- Fixed-position floating utility control (zero layout impact — canvas never shifts!) -->
+    <div class="utility-anchor">
+      <span id="hudPadBadge" class="pad-pill" aria-live="polite"></span>
+      <button
+        id="btnUtilityToggle"
+        class="utility-fab"
+        type="button"
+        aria-label="Open Game Options & Controls"
+        aria-expanded="false"
+        aria-controls="utilityDrawer"
+        title="Options & Controls"
+      >
+        ☰
+      </button>
+
+      <nav id="utilityDrawer" class="utility-drawer" aria-label="Game options" aria-hidden="true">
+        <div class="utility-drawer-title">OPTIONS</div>
+        <button id="btnPause" class="drawer-btn" type="button" disabled>PAUSE</button>
+        <button
+          id="btnControls"
+          class="drawer-btn drawer-btn-accent"
+          type="button"
+          aria-expanded="false"
+          aria-controls="controlsModal"
+        >
+          CONTROLS [C]
+        </button>
+        <button id="btnMute" class="drawer-btn" type="button" aria-pressed="false">SFX: ON</button>
+        <button id="btnTouchToggle" class="drawer-btn" type="button">TOUCH PAD: OFF</button>
+      </nav>
+    </div>
+
+    <div class="cabinet-shell">
+      <main class="stage-frame">
+        <canvas
+          id="gameCanvas"
+          width="576"
+          height="720"
+          aria-label="Drop Bear Scare 2.0 Game Canvas"
+        ></canvas>
+      </main>
+
+      <!-- Adaptive Mobile / Tablet Arcade Touch Deck -->
+      <section id="touchDeck" class="touch-deck is-hidden" aria-label="On-screen touch controls">
+        <!-- Vertical Modes Layout (Classic & Outback Overdrive) -->
+        <div id="touchVertical" class="touch-layout">
+          <div class="touch-cluster">
+            <button id="touchLeft" class="arcade-btn arcade-dir" type="button" aria-label="Move Left (Double-tap for Mini-Dash)">
+              ◀
+            </button>
+            <button id="touchRight" class="arcade-btn arcade-dir" type="button" aria-label="Move Right (Double-tap for Mini-Dash)">
+              ▶
+            </button>
+          </div>
+          <div class="touch-cluster">
+            <button id="touchSummon" class="arcade-btn arcade-summon" type="button" aria-label="Hold While Still to Summon Bonus Points">
+              SUMMON
+            </button>
+          </div>
+        </div>
+
+        <!-- Side-Scroller Layout (Bush Run) -->
+        <div id="touchRunner" class="touch-layout is-hidden">
+          <div class="touch-cluster">
+            <button id="touchDuck" class="arcade-btn arcade-duck" type="button" aria-label="Slide, Duck, or Fast-Fall">
+              SLIDE
+            </button>
+          </div>
+          <div class="touch-cluster">
+            <button id="touchJump" class="arcade-btn arcade-jump" type="button" aria-label="Jump or Double-Jump">
+              JUMP
+            </button>
+          </div>
+        </div>
+
+        <!-- 2D Platformer Layout (Story Mode) -->
+        <div id="touchPlatformer" class="touch-layout is-hidden">
+          <div class="touch-cluster">
+            <button id="touchPlatLeft" class="arcade-btn arcade-dir" type="button" aria-label="Walk Left">
+              ◀
+            </button>
+            <button id="touchPlatRight" class="arcade-btn arcade-dir" type="button" aria-label="Walk Right">
+              ▶
+            </button>
+          </div>
+          <div class="touch-cluster">
+            <button id="touchPlatDuck" class="arcade-btn arcade-duck-sm" type="button" aria-label="Slide or Duck">
+              SLIDE
+            </button>
+            <button id="touchPlatJump" class="arcade-btn arcade-jump-sm" type="button" aria-label="Jump or Double-Jump">
+              JUMP
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Minimal Tabbed Controls Modal -->
+    <div
+      id="controlsModal"
+      class="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="controlsModalTitle"
+      aria-hidden="true"
+    >
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <h2 id="controlsModalTitle">CONTROLS</h2>
+          <button id="btnControlsClose" class="drawer-btn drawer-btn-close" type="button" aria-label="Close Controls">
+            ✕
+          </button>
+        </div>
+
+        <div class="ctrl-tabs" role="tablist" aria-label="Select control scheme">
+          <button class="ctrl-tab is-active" type="button" role="tab" aria-selected="true" data-ctrl-tab="story">
+            STORY
+          </button>
+          <button class="ctrl-tab" type="button" role="tab" aria-selected="false" data-ctrl-tab="bushrun">
+            BUSH RUN
+          </button>
+          <button class="ctrl-tab" type="button" role="tab" aria-selected="false" data-ctrl-tab="vertical">
+            CLASSIC
+          </button>
+          <button class="ctrl-tab" type="button" role="tab" aria-selected="false" data-ctrl-tab="gamepad">
+            PAD / TOUCH
+          </button>
+        </div>
+
+        <div class="modal-body">
+          <section class="ctrl-panel is-active" role="tabpanel" data-ctrl-panel="story">
+            <ul class="ctrl-list">
+              <li><span>MOVE / MAP</span><span class="ctrl-keys"><kbd>◀ ▶ ▲ ▼</kbd> <kbd>WASD</kbd></span></li>
+              <li><span>JUMP / WALL-KICK</span><span class="ctrl-keys"><kbd>SPACE</kbd> <kbd>▲</kbd> <kbd>W</kbd></span></li>
+              <li><span>DASH / AIR-DASH</span><span class="ctrl-keys"><kbd>SHIFT</kbd> <kbd>X</kbd></span></li>
+              <li><span>SLIDE / FAST-FALL</span><span class="ctrl-keys"><kbd>▼</kbd> <kbd>S</kbd></span></li>
+              <li><span>PAUSE / CONTROLS</span><span class="ctrl-keys"><kbd>P</kbd> <kbd>ESC</kbd> <kbd>C</kbd></span></li>
+            </ul>
+          </section>
+
+          <section class="ctrl-panel" role="tabpanel" data-ctrl-panel="bushrun" hidden>
+            <ul class="ctrl-list">
+              <li><span>JUMP / DOUBLE-JUMP</span><span class="ctrl-keys"><kbd>SPACE</kbd> <kbd>▲</kbd> <kbd>W</kbd></span></li>
+              <li><span>SLIDE / DROP BRANCH</span><span class="ctrl-keys"><kbd>▼</kbd> <kbd>S</kbd></span></li>
+              <li><span>DASH / AIR-DASH</span><span class="ctrl-keys"><kbd>SHIFT</kbd> <kbd>X</kbd> <kbd>2X ▶</kbd></span></li>
+              <li><span>PAUSE / MUTE</span><span class="ctrl-keys"><kbd>P</kbd> <kbd>M</kbd></span></li>
+            </ul>
+          </section>
+
+          <section class="ctrl-panel" role="tabpanel" data-ctrl-panel="vertical" hidden>
+            <ul class="ctrl-list">
+              <li><span>MOVE LEFT / RIGHT</span><span class="ctrl-keys"><kbd>◀ ▶</kbd> <kbd>A D</kbd></span></li>
+              <li><span>MINI-DASH (OVERDRIVE)</span><span class="ctrl-keys"><kbd>2X ◀ / ▶</kbd></span></li>
+              <li><span>SUMMON BONUS</span><span class="ctrl-keys"><kbd>SPACE</kbd> <kbd>▲</kbd> <kbd>3</kbd></span></li>
+              <li><span>START / RETRY</span><span class="ctrl-keys"><kbd>ENTER</kbd> <kbd>2</kbd></span></li>
+              <li><span>MENU / PAUSE</span><span class="ctrl-keys"><kbd>ESC</kbd> <kbd>1</kbd> <kbd>P</kbd></span></li>
+            </ul>
+          </section>
+
+          <section class="ctrl-panel" role="tabpanel" data-ctrl-panel="gamepad" hidden>
+            <ul class="ctrl-list">
+              <li><span>GAMEPAD MOVE</span><span class="ctrl-keys"><kbd>STICK</kbd> <kbd>D-PAD</kbd></span></li>
+              <li><span>GAMEPAD JUMP / ACTION</span><span class="ctrl-keys"><kbd>A</kbd> <kbd>X</kbd> <kbd>Y</kbd></span></li>
+              <li><span>GAMEPAD DASH</span><span class="ctrl-keys"><kbd>RB</kbd> <kbd>RT</kbd> <kbd>B</kbd></span></li>
+              <li><span>TOUCH PAD</span><span class="ctrl-keys"><kbd>☰ → TOUCH PAD</kbd></span></li>
+              <li><span>TOUCH VERTICAL</span><span class="ctrl-keys"><kbd>DRAG SCREEN</kbd></span></li>
+            </ul>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <!-- Classic script tags: zero CORS / zero server needed when opening index.html directly -->
+    <script src="js/config.js"></script>
+    <script src="js/assets.js"></script>
+    <script src="js/audio.js"></script>
+    <script src="js/input.js"></script>
+    <script src="js/effects.js"></script>
+    <script src="js/Player.js"></script>
+    <script src="js/DropBear.js"></script>
+    <script src="js/Pickup.js"></script>
+    <script src="js/modes/BaseMode.js"></script>
+    <script src="js/modes/VerticalDodgeMode.js"></script>
+    <script src="js/modes/BushRunMode.js"></script>
+    <script src="js/story/world1Data.js"></script>
+    <script src="js/story/PlatformerEngine.js"></script>
+    <script src="js/story/HammockDescentEngine.js"></script>
+    <script src="js/story/StarlightEngine.js"></script>
+    <script src="js/story/SpaceFloatEngine.js"></script>
+    <script src="js/story/CampfireTripEngine.js"></script>
+    <script src="js/story/KingBossEngine.js"></script>
+    <script src="js/modes/StoryMode.js"></script>
+    <script src="js/game.js"></script>
+  </body>
+</html>

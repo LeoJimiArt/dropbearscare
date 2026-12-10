@@ -1,0 +1,1600 @@
+/**
+ * DROP BEAR SCARE 2.0 - REFINED BUSH RUN MODE (Classic Endless Outback Side-Scroller)
+ *
+ * Design Philosophy:
+ *  - Pure, tight, rhythmic endless side-scroller built around the core movement kit:
+ *    JUMP, DOUBLE-JUMP, SLIDE, DASH, and STOMP-BOUNCE!
+ *  - Subtle, gradual biome progression over time — never overwhelming the core flow:
+ *      * BIOME 1 (0+ pts):   GUMTREE MEADOW      — Classic rhythm: Logs, Signs, Ground Bears,
+ *                                                  Low Winged Gliders (Slide/Jump) & High-Road Branches
+ *      * BIOME 2 (120+ pts): RED-DIRT GORGE      — Subtly adds Rolling Boulders, Coiling Echidnas,
+ *                                                  optional High-Road Launch Barrels & rare Dash Gates
+ *      * BIOME 3 (260+ pts): BILLABONG CROSSING  — Subtly adds Grounded Billabong Crocs (Jump or Hop!)
+ *      * BIOME 4 (420+ pts): BRAMBLE HOLLOW      — Subtly adds Red-Bellied Black Snakes & Fair
+ *                                                  Speed-Compensated Canopy Drop Bears
+ *      * BIOME 5 (600+ pts): BLOOD-MOON CITADEL  — High-speed mastery remix of every learned obstacle!
+ *  - Pixel-accurate, natural-aspect, ground-aligned sprites with contact shadows (zero squishing
+ *    or floating enemies!) and mathematically fair speed-scaled spacing + drop triggers.
+ *  - Refined 2-stage DKC-style Launch Barrels: optional High-Road bonus that loads the hero inside,
+ *    cocks back with a golden trajectory preview (auto-fires cleanly or instant-fires on Jump/Dash),
+ *    and rockets along a true parabolic Cannonball arc into a guaranteed clear landing runway!
+ *
+ * Classic Mode remains 100% untouched. Fully compatible with Story Mode's `lockBiomeIndex`.
+ */
+(function (global) {
+  'use strict';
+
+  function lerpHexColor(hexA, hexB, t) {
+    const u = Math.max(0, Math.min(1, t));
+    const a = parseInt(hexA.slice(1), 16);
+    const b = parseInt(hexB.slice(1), 16);
+    const r = Math.round(((a >> 16) & 255) * (1 - u) + ((b >> 16) & 255) * u);
+    const g = Math.round(((a >> 8) & 255) * (1 - u) + ((b >> 8) & 255) * u);
+    const bl = Math.round((a & 255) * (1 - u) + (b & 255) * u);
+    return `rgb(${r}, ${g}, ${bl})`;
+  }
+
+  const BUSH_BIOMES = [
+    {
+      index: 0,
+      id: 'daylight',
+      name: 'GUMTREE MEADOW',
+      subtitle: 'JUMP, SLIDE, DASH & STOMP DROP BEARS!',
+      minScore: 0,
+      musicKey: 'story',
+      bgKey: 'bgDay',
+      skyTop: '#7cc46e',
+      skyBottom: '#d8f2a8',
+      groundColor: '#4c7026',
+      groundAccent: '#78ad34',
+      grassColor: '#87bf3b',
+      tint: 'rgba(18, 42, 16, 0.12)',
+      accent: '#ffd22b'
+    },
+    {
+      index: 1,
+      id: 'dusk',
+      name: 'RED-DIRT GORGE',
+      subtitle: 'CANYON BOULDERS, ECHIDNAS & BARRELS!',
+      minScore: 350,
+      musicKey: 'gorge',
+      bgKey: 'storyBgGorge',
+      skyTop: '#5c2448',
+      skyBottom: '#f0873c',
+      groundColor: '#8f4422',
+      groundAccent: '#c46431',
+      grassColor: '#d9933b',
+      tint: 'rgba(42, 14, 10, 0.14)',
+      accent: '#ff9c3b'
+    },
+    {
+      index: 2,
+      id: 'billabong',
+      name: 'BILLABONG CROSSING',
+      subtitle: 'HOP CROCS & RIDE LEAF SPRINGS!',
+      minScore: 800,
+      musicKey: 'billabong',
+      bgKey: 'storyBgBillabong',
+      skyTop: '#166375',
+      skyBottom: '#6fd8d0',
+      groundColor: '#2e614e',
+      groundAccent: '#489172',
+      grassColor: '#66c289',
+      tint: 'rgba(8, 36, 44, 0.14)',
+      accent: '#4af2ff'
+    },
+    {
+      index: 3,
+      id: 'night',
+      name: 'BRAMBLE HOLLOW',
+      subtitle: 'SNAKES BELOW • DROP BEARS ABOVE!',
+      minScore: 1350,
+      musicKey: 'hollow',
+      bgKey: 'storyBgHollow',
+      skyTop: '#0b142c',
+      skyBottom: '#1c375e',
+      groundColor: '#1e2c36',
+      groundAccent: '#334d5c',
+      grassColor: '#4a7a78',
+      tint: 'rgba(10, 12, 34, 0.22)',
+      accent: '#c27dff'
+    },
+    {
+      index: 4,
+      id: 'bloodmoon',
+      name: 'BLOOD-MOON CITADEL',
+      subtitle: 'FULL-SPEED OUTBACK MASTERY!',
+      minScore: 2000,
+      musicKey: 'boss',
+      bgKey: 'storyBgCitadel',
+      skyTop: '#290608',
+      skyBottom: '#8f1b14',
+      groundColor: '#3a1a16',
+      groundAccent: '#6b271c',
+      grassColor: '#c44a2a',
+      tint: 'rgba(32, 6, 12, 0.20)',
+      accent: '#ff5938'
+    }
+  ];
+
+  class BushRunMode extends global.DBS.BaseMode {
+    constructor(game, modeConfig) {
+      super(game, modeConfig);
+      this.groundY = 582;
+      this.runner = null;
+      this.lockBiomeIndex = null;
+
+      this.obstacles = [];
+      this.launchedEnemies = [];
+      this.squashedBears = [];
+      this.platforms = [];
+      this.springs = [];
+      this.dashGates = [];
+      this.barrels = [];
+      this.coins = [];
+      this.pickups = [];
+      this.debris = [];
+
+      this.speed = 270;
+      this.distance = 0;
+      this.animTime = 0;
+      this.nextPatternDist = 360;
+      this.patternCount = 0;
+      this.patternsSinceBarrel = 0;
+      this.patternsSinceGate = 0;
+      this.lastPatternChoice = '';
+      this.pickupTimer = 13;
+      this.nextMilestone = 100;
+
+      this.coinCombo = 0;
+      this.comboTimer = 0;
+      this.feverTimer = 0;
+      this.coinsCollected = 0;
+      this.koCount = 0;
+
+      this.scroll = { bg: 0, ground: 0, fore: 0 };
+      this.stageIndex = 0;
+      this.prevStageIndex = 0;
+      this.stageFade = 1;
+    }
+
+    reset() {
+      super.reset();
+      this.speed = 270;
+      this.distance = 0;
+      this.animTime = 0;
+      this.nextPatternDist = 360;
+      this.patternCount = 0;
+      this.patternsSinceBarrel = 0;
+      this.patternsSinceGate = 0;
+      this.lastPatternChoice = '';
+      this.pickupTimer = 13;
+      this.nextMilestone = 100;
+      this.stageIndex = this.lockBiomeIndex != null ? this.lockBiomeIndex : 0;
+      this.prevStageIndex = this.stageIndex;
+      this.stageFade = 1;
+
+      this.coinCombo = 0;
+      this.comboTimer = 0;
+      this.feverTimer = 0;
+      this.coinsCollected = 0;
+      this.koCount = 0;
+
+      this.obstacles.length = 0;
+      this.launchedEnemies.length = 0;
+      this.squashedBears.length = 0;
+      this.platforms.length = 0;
+      this.springs.length = 0;
+      this.dashGates.length = 0;
+      this.barrels.length = 0;
+      this.coins.length = 0;
+      this.pickups.length = 0;
+      this.debris.length = 0;
+      this.scroll = { bg: 0, ground: 0, fore: 0 };
+
+      this.runner = {
+        x: 118,
+        y: this.groundY,
+        vy: 0,
+        grounded: true,
+        onPlatform: false,
+        ducking: false,
+        slideAttackTimer: 0,
+        slideCooldown: 0,
+        dropThroughTimer: 0,
+        jumpsUsed: 0,
+        maxJumps: 2,
+        coyoteTimer: 0,
+        jumpBufferTimer: 0,
+        dashTimer: 0,
+        dashCooldown: 0,
+        airDashUsed: false,
+        dashMagnetTimer: 0,
+        // Refined 2-stage DKC-style Launch Barrel state:
+        inBarrel: null,        // Currently seated inside barrel cocking back to fire!
+        barrelLoadTimer: 0,
+        barrelFlightTimer: 0,  // Active parabolic cannonball flight!
+        dustTimer: 0,
+        lives: 3,
+        maxLives: 3,
+        invulnTimer: 0,
+        shieldActive: false,
+        shieldTimer: 0,
+        scaleX: 1,
+        scaleY: 1,
+        afterimages: []
+      };
+
+      const startBiome = this._getBiome(this.stageIndex);
+      if (this.lockBiomeIndex == null) {
+        this.game.audio.playMusic(startBiome.musicKey || 'story');
+        this.game.effects.showBanner(`BIOME 1: ${startBiome.name}`, startBiome.subtitle, 2.2);
+      }
+    }
+
+    _getBiome(idx) {
+      return BUSH_BIOMES[Math.max(0, Math.min(BUSH_BIOMES.length - 1, idx || 0))];
+    }
+
+    _computeBiomeIndex(scoreVal) {
+      let idx = 0;
+      for (let i = 0; i < BUSH_BIOMES.length; i++) {
+        if (scoreVal >= BUSH_BIOMES[i].minScore) idx = i;
+      }
+      return idx;
+    }
+
+    update(dt, input) {
+      const audio = this.game.audio;
+      const effects = this.game.effects;
+      const r = this.runner;
+
+      this.animTime += dt;
+
+      // Smooth progressive speed ramp across the full 5-biome Outback journey (268 -> 465 px/s)
+      const baseSpeed = Math.min(465, 268 + this.score * 0.095);
+      let targetSpeed = baseSpeed;
+      if (r.inBarrel) {
+        targetSpeed = baseSpeed * 0.18; // Brief tense slow-mo beat while cocking inside barrel!
+      } else if (r.barrelFlightTimer > 0) {
+        targetSpeed = baseSpeed + 225;
+      } else if (r.dashTimer > 0) {
+        targetSpeed = baseSpeed + 160;
+      } else if (this.feverTimer > 0) {
+        targetSpeed = baseSpeed + 24;
+      }
+      this.speed += (targetSpeed - this.speed) * Math.min(1, dt * (r.inBarrel ? 14 : 5.5));
+
+      const dx = this.speed * dt;
+      this.distance += dx;
+      this.score += dt * (this.feverTimer > 0 ? 7.0 : 5.2);
+
+      if (this.feverTimer > 0) this.feverTimer = Math.max(0, this.feverTimer - dt);
+      if (this.comboTimer > 0) {
+        this.comboTimer -= dt;
+        if (this.comboTimer <= 0) this.coinCombo = 0;
+      }
+
+      // 100-Point Milestones
+      if (this.score >= this.nextMilestone) {
+        audio.playTone('stageUp');
+        effects.addPopup(this.cfg.WIDTH / 2, 152, `${this.nextMilestone} PTS!`, '#ffd22b', 13);
+        this.nextMilestone += 100;
+      }
+
+      // 5-Biome Progression & Story-Mode Music Crossfade!
+      const targetStage = this.lockBiomeIndex != null ? this.lockBiomeIndex : this._computeBiomeIndex(this.score);
+      if (targetStage !== this.stageIndex) {
+        this.prevStageIndex = this.stageIndex;
+        this.stageIndex = targetStage;
+        this.stageFade = 0;
+        const nextBiome = this._getBiome(targetStage);
+        audio.playSfx('star');
+        if (this.lockBiomeIndex == null && nextBiome.musicKey) audio.playMusic(nextBiome.musicKey);
+        effects.showBanner(`BIOME ${targetStage + 1}: ${nextBiome.name}`, nextBiome.subtitle, 2.5);
+        // Clean breather gap on biome shift!
+        this.nextPatternDist = Math.max(this.nextPatternDist, this.distance + 340);
+      }
+      // Slow, lush ~4.5-second scenic background & terrain crossfade!
+      if (this.stageFade < 1) this.stageFade = Math.min(1, this.stageFade + dt * 0.22);
+
+      // Parallax scroll
+      this.scroll.bg += dx * 0.22;
+      this.scroll.ground = (this.scroll.ground + dx) % 64;
+      this.scroll.fore = (this.scroll.fore + dx * 1.16) % 288;
+
+      // Update particles / launched enemies / debris
+      for (let i = this.launchedEnemies.length - 1; i >= 0; i--) {
+        const lb = this.launchedEnemies[i];
+        lb.x += lb.vx * dt;
+        lb.vy += 1450 * dt;
+        lb.y += lb.vy * dt;
+        lb.rot += lb.vrot * dt;
+        lb.timer -= dt;
+        if (lb.timer <= 0) this.launchedEnemies.splice(i, 1);
+      }
+      for (let i = this.squashedBears.length - 1; i >= 0; i--) {
+        const sb = this.squashedBears[i];
+        sb.x -= dx;
+        sb.timer -= dt;
+        if (sb.timer <= 0) this.squashedBears.splice(i, 1);
+      }
+      for (let i = this.debris.length - 1; i >= 0; i--) {
+        const d = this.debris[i];
+        d.x += d.vx * dt;
+        d.y += d.vy * dt;
+        d.vy += 1200 * dt;
+        d.rot += d.vrot * dt;
+        d.life -= dt;
+        if (d.life <= 0) this.debris.splice(i, 1);
+      }
+
+      // Runner Timers & Squash/Stretch Recovery
+      if (r.invulnTimer > 0) r.invulnTimer = Math.max(0, r.invulnTimer - dt);
+      if (r.dashCooldown > 0) r.dashCooldown = Math.max(0, r.dashCooldown - dt);
+      if (r.dashMagnetTimer > 0) r.dashMagnetTimer = Math.max(0, r.dashMagnetTimer - dt);
+      if (r.slideCooldown > 0) r.slideCooldown = Math.max(0, r.slideCooldown - dt);
+      if (r.dropThroughTimer > 0) r.dropThroughTimer = Math.max(0, r.dropThroughTimer - dt);
+      r.scaleX += (1 - r.scaleX) * Math.min(1, dt * 15);
+      r.scaleY += (1 - r.scaleY) * Math.min(1, dt * 15);
+      for (let i = r.afterimages.length - 1; i >= 0; i--) {
+        r.afterimages[i].alpha -= dt * 5.2;
+        r.afterimages[i].x -= dx * 0.65;
+        if (r.afterimages[i].alpha <= 0) r.afterimages.splice(i, 1);
+      }
+
+      // ==================== REFINED 2-STAGE WOODEN LAUNCH BARREL ====================
+      if (r.inBarrel) {
+        const br = r.inBarrel;
+        r.barrelLoadTimer -= dt;
+        br.recoil = Math.min(1, br.recoil + dt * 5.5);
+        r.y = br.y + 42;
+        r.vy = 0;
+        r.grounded = false;
+        r.ducking = false;
+        // Fire cleanly when cock timer finishes OR instantly if player taps Jump/Dash!
+        if (r.barrelLoadTimer <= 0 || input.jumpPressed || input.dashPressed) {
+          this._fireFromBarrel(br);
+        }
+      } else if (r.barrelFlightTimer > 0) {
+        // Real parabolic Cannonball Arc!
+        r.barrelFlightTimer = Math.max(0, r.barrelFlightTimer - dt);
+        r.vy = Math.min(720, r.vy + 1160 * dt);
+        r.y += r.vy * dt;
+        if (r.y < 110) { r.y = 110; if (r.vy < 0) r.vy = 0; }
+        r.grounded = false;
+        r.onPlatform = false;
+        r.afterimages.push({ x: r.x, y: r.y, alpha: 0.85, gold: true });
+
+        if (r.y >= this.groundY) {
+          r.y = this.groundY;
+          r.vy = 0;
+          r.grounded = true;
+          r.barrelFlightTimer = 0;
+        }
+        if (r.barrelFlightTimer <= 0) {
+          // Graceful exit with Double-Jump + Air-Dash refreshed & brief landing grace!
+          r.invulnTimer = Math.max(r.invulnTimer, 0.55);
+          r.jumpsUsed = r.grounded ? 0 : 1;
+          r.airDashUsed = false;
+          r.scaleX = 1.15;
+          r.scaleY = 0.88;
+        }
+      } else {
+        // ==================== CORE ENDLESS-RUNNER MOVEMENT KIT ====================
+        // One-Button Dash [SHIFT/X] OR Double-Tap Right -> Crisp Forward Burst + Dash-KO + Coin Magnet!
+        const wantsDash = input.dashPressed || input.miniDashDir !== 0;
+        if (wantsDash && r.dashCooldown <= 0 && r.dashTimer <= 0 && (r.grounded || !r.airDashUsed)) {
+          r.dashTimer = 0.20;
+          r.dashCooldown = 0.52;
+          r.dashMagnetTimer = 0.72;
+          r.ducking = false;
+          r.slideAttackTimer = 0;
+          if (!r.grounded) r.airDashUsed = true;
+          r.vy = Math.min(r.vy, 0);
+          r.scaleX = 1.26;
+          r.scaleY = 0.80;
+          audio.playSfx('dash');
+          effects.triggerShake(3, 0.08);
+          effects.spawnDashTrail(r.x, r.y - 44, 1);
+          effects.spawnBurst(r.x - 16, r.y - 36, '#5cd6ff', 10);
+        }
+
+        // Dash-Slide Cancel (press Down during Dash!)
+        if (r.grounded && input.duckHeld && r.dashTimer > 0) {
+          r.dashTimer = 0;
+          r.ducking = true;
+          r.slideAttackTimer = 0.44;
+          r.slideCooldown = 0.34;
+          audio.playSfx('dash', { rate: 1.18 });
+          effects.spawnBurst(r.x - 14, r.y - 8, '#5cd6ff', 10);
+          effects.addPopup(r.x + 12, r.y - 54, 'DASH SLIDE!', '#5cd6ff', 10);
+        }
+
+        if (r.dashTimer > 0) {
+          r.dashTimer = Math.max(0, r.dashTimer - dt);
+          r.vy = 0;
+          r.afterimages.push({ x: r.x, y: r.y, alpha: 0.74 });
+        }
+
+        // Coyote Time & Jump Buffer
+        if (r.grounded) {
+          r.coyoteTimer = 0.115;
+          r.jumpsUsed = 0;
+          r.airDashUsed = false;
+        } else if (r.coyoteTimer > 0) {
+          r.coyoteTimer = Math.max(0, r.coyoteTimer - dt);
+        }
+
+        if (input.jumpPressed) r.jumpBufferTimer = 0.14;
+        else if (r.jumpBufferTimer > 0) r.jumpBufferTimer = Math.max(0, r.jumpBufferTimer - dt);
+
+        // One-way branch drop-through vs Running Speed-Slide!
+        let dropped = false;
+        if (r.onPlatform && input.duckHeld && input.jumpPressed) {
+          r.onPlatform = false;
+          r.grounded = false;
+          r.ducking = false;
+          r.dropThroughTimer = 0.22;
+          r.y += 10;
+          r.vy = 220;
+          r.jumpBufferTimer = 0;
+          dropped = true;
+        }
+
+        const wantsDuck = !dropped && input.duckHeld && r.grounded && r.dashTimer <= 0;
+        if (wantsDuck && !r.ducking && r.slideCooldown <= 0) {
+          r.slideAttackTimer = 0.42;
+          r.slideCooldown = 0.36;
+          r.scaleX = 1.20;
+          r.scaleY = 0.82;
+          audio.playSfx('move', { rate: 1.22, volume: 0.38 });
+          effects.spawnBurst(r.x - 14, r.y - 6, '#ffd22b', 7);
+        }
+        r.ducking = wantsDuck;
+        if (r.slideAttackTimer > 0) {
+          r.slideAttackTimer = Math.max(0, r.slideAttackTimer - dt);
+          if (!r.ducking) r.slideAttackTimer = 0;
+        }
+
+        // Jump & Double-Jump!
+        if (!dropped && r.jumpBufferTimer > 0) {
+          if (r.coyoteTimer > 0) {
+            r.vy = -745;
+            r.grounded = false;
+            r.onPlatform = false;
+            r.ducking = false;
+            r.slideAttackTimer = 0;
+            r.coyoteTimer = 0;
+            r.jumpBufferTimer = 0;
+            r.jumpsUsed = 1;
+            r.scaleX = 0.82;
+            r.scaleY = 1.22;
+            audio.playSfx('move', { rate: 1.12 });
+            effects.spawnBurst(r.x, r.y - 4, '#ffd22b', 8);
+          } else if (r.jumpsUsed < r.maxJumps) {
+            r.vy = -665;
+            r.jumpBufferTimer = 0;
+            r.jumpsUsed = 2;
+            r.ducking = false;
+            r.scaleX = 0.84;
+            r.scaleY = 1.18;
+            audio.playTone('closeCall');
+            effects.spawnBurst(r.x, r.y - 16, '#5cff6d', 12);
+          }
+        }
+
+        // Modern Fluid Gravity (Apex Hang-Time + Smooth Variable Jump Cut + Fast-Fall!)
+        if (r.dashTimer <= 0) {
+          let grav = 1920;
+          if (!r.grounded && !input.jumpHeld && r.vy < -180) grav = 3350;
+          else if (!r.grounded && input.duckHeld) grav = 3250;
+          else if (!r.grounded && Math.abs(r.vy) < 135) grav *= 0.62;
+          else if (!r.grounded && r.vy > 135) grav = 2240;
+          r.vy = Math.min(920, r.vy + grav * dt);
+        }
+
+        const prevY = r.y;
+        r.y += r.vy * dt;
+        if (r.y < 105) { r.y = 105; if (r.vy < 0) r.vy = 0; }
+        r.grounded = false;
+        r.onPlatform = false;
+
+        // Ground landing
+        if (r.y >= this.groundY) {
+          r.y = this.groundY;
+          r.vy = 0;
+          r.grounded = true;
+        }
+
+        // Elevated One-Way Eucalyptus Branches
+        if (r.vy >= 0 && r.dropThroughTimer <= 0) {
+          for (let i = 0; i < this.platforms.length; i++) {
+            const pl = this.platforms[i];
+            if (r.x + 16 > pl.x && r.x - 16 < pl.x + pl.w && prevY <= pl.y + 18 && r.y >= pl.y) {
+              r.y = pl.y;
+              r.vy = 0;
+              r.grounded = true;
+              r.onPlatform = true;
+            }
+          }
+        }
+
+        // Running / Sliding Dust Puffs
+        r.dustTimer -= dt;
+        if (r.grounded && r.dustTimer <= 0) {
+          r.dustTimer = r.ducking ? 0.065 : 0.14;
+          effects.particles.push({
+            x: r.x - 12,
+            y: r.y - 4,
+            vx: -70 - Math.random() * 40,
+            vy: -28 - Math.random() * 25,
+            life: 0.24,
+            maxLife: 0.24,
+            size: r.ducking ? 6 : 4,
+            color: r.ducking ? '#ffd22b' : '#c9b485',
+            gravity: 110
+          });
+        }
+      }
+
+      // ==================== FAIR PATTERN SPAWNER & CALM PICKUP CADENCE ====================
+      if (this.distance >= this.nextPatternDist) {
+        this._spawnFairPattern();
+      }
+
+      // Persistent Vegemite Shield / Heart Pickups (clean, steady cadence)
+      this.pickupTimer -= dt;
+      if (this.pickupTimer <= 0) {
+        this.pickupTimer = 14 + Math.random() * 5;
+        const kind = r.lives < r.maxLives && Math.random() < 0.45 ? 'heart' : 'shield';
+        this.pickups.push({
+          x: this.cfg.WIDTH + 54,
+          y: this.groundY - (Math.random() < 0.55 ? 62 : 142),
+          kind,
+          phase: Math.random() * 6
+        });
+      }
+
+      // ==================== SCROLL & INTERACT WITH WORLD PROPS ====================
+      const rBox = this._getRunnerBox();
+      const isCannonball = r.barrelFlightTimer > 0;
+
+      // Platforms
+      for (let i = this.platforms.length - 1; i >= 0; i--) {
+        this.platforms[i].x -= dx;
+        if (this.platforms[i].x + this.platforms[i].w < -60) this.platforms.splice(i, 1);
+      }
+
+      // Gum-Leaf Trampolines & Red Mushroom Springs
+      for (let i = this.springs.length - 1; i >= 0; i--) {
+        const sp = this.springs[i];
+        sp.x -= dx;
+        if (sp.anim > 0) sp.anim = Math.max(0, sp.anim - dt);
+        if (
+          !r.inBarrel &&
+          r.barrelFlightTimer <= 0 &&
+          r.vy >= -40 &&
+          r.x + 18 > sp.x &&
+          r.x - 18 < sp.x + sp.w &&
+          r.y >= sp.y &&
+          r.y <= sp.y + sp.h + 16
+        ) {
+          r.vy = -955;
+          r.grounded = false;
+          r.onPlatform = false;
+          r.jumpsUsed = 1;
+          r.airDashUsed = false;
+          r.scaleX = 0.78;
+          r.scaleY = 1.26;
+          sp.anim = 0.32;
+          audio.playSfx('spring');
+          effects.spawnBurst(sp.x + sp.w / 2, sp.y, '#92de4c', 12);
+          effects.addPopup(sp.x + sp.w / 2, sp.y - 24, 'BOING!', '#92de4c', 10);
+        }
+        if (sp.x + sp.w < -80) this.springs.splice(i, 1);
+      }
+
+      // Refined Wooden Launch Barrels (High-Road Bonus!)
+      for (let i = this.barrels.length - 1; i >= 0; i--) {
+        const br = this.barrels[i];
+        if (r.inBarrel !== br) {
+          br.x -= dx;
+        } else {
+          // Keep occupied barrel smoothly centered on runner's X while cocking!
+          br.x += (r.x - br.x) * Math.min(1, dt * 16);
+        }
+        br.phase += dt * 3.8;
+        if (br.flash > 0) br.flash = Math.max(0, br.flash - dt * 4);
+
+        if (
+          !br.used &&
+          !r.inBarrel &&
+          r.barrelFlightTimer <= 0 &&
+          Math.hypot(r.x - br.x, (r.y - 44) - br.y) < 42
+        ) {
+          br.used = true;
+          br.recoil = 0;
+          r.inBarrel = br;
+          r.barrelLoadTimer = 0.28;
+          r.dashTimer = 0;
+          r.ducking = false;
+          r.grounded = false;
+          r.invulnTimer = Math.max(r.invulnTimer, 0.35);
+          audio.playSfx('crate', { rate: 1.25, volume: 0.55 });
+          effects.spawnBurst(br.x, br.y, '#ffd22b', 10);
+        }
+        if (br.x < -100 && r.inBarrel !== br) this.barrels.splice(i, 1);
+      }
+
+      // Cracked Dash-Break Gates (Always jumpable over OR smashable with Dash/Slide/Cannonball!)
+      for (let i = this.dashGates.length - 1; i >= 0; i--) {
+        const dg = this.dashGates[i];
+        dg.x -= dx;
+        if (!dg.broken && !r.inBarrel && this._overlaps(rBox, dg, 6)) {
+          if (r.dashTimer > 0 || r.slideAttackTimer > 0 || isCannonball) {
+            dg.broken = true;
+            this.score += 18;
+            this.coinsCollected += 4;
+            r.airDashUsed = false;
+            r.dashCooldown = 0;
+            for (let k = 0; k < 10; k++) {
+              this.debris.push({
+                x: dg.x + dg.w / 2, y: dg.y + (k / 10) * dg.h,
+                vx: 220 + Math.random() * 240, vy: -(160 + Math.random() * 280),
+                size: 8 + (k % 3) * 3, rot: 0, vrot: 10, color: k % 2 === 0 ? '#5cd6ff' : '#d96b38', life: 0.65
+              });
+            }
+            audio.playSfx('crate', { rate: 1.18 });
+            effects.triggerShake(6, 0.15);
+            effects.spawnBurst(dg.x + dg.w / 2, dg.y + dg.h / 2, '#5cd6ff', 16);
+            effects.addPopup(dg.x + 12, dg.y - 12, 'GATE SMASH! +18', '#5cd6ff', 11);
+          } else {
+            this._hitRunner(dg.x + dg.w / 2, dg.y + dg.h / 2);
+            dg.broken = true;
+          }
+        }
+        if (dg.x + dg.w < -60) this.dashGates.splice(i, 1);
+      }
+
+      // Coins (with subtle Dash / Cannonball / Fever Coin Magnet!)
+      const hasMagnet = r.dashMagnetTimer > 0 || this.feverTimer > 0 || isCannonball;
+      for (let i = this.coins.length - 1; i >= 0; i--) {
+        const c = this.coins[i];
+        c.phase += dt * 7;
+        c.x -= dx;
+        if (hasMagnet && !r.inBarrel) {
+          const md = Math.hypot(r.x - c.x, (r.y - 42) - c.y);
+          if (md < 175) {
+            c.x += (r.x - c.x) * Math.min(1, dt * 13);
+            c.y += ((r.y - 42) - c.y) * Math.min(1, dt * 13);
+          }
+        }
+        if (!r.inBarrel && Math.hypot(c.x - r.x, c.y - (r.y - 42)) < 36) {
+          this.coinsCollected++;
+          this.coinCombo = Math.min(5, this.coinCombo + 1);
+          this.comboTimer = 2.6;
+          if (this.coinCombo >= 5) this.feverTimer = 4.2;
+          const pts = 2 + this.coinCombo;
+          this.score += pts;
+          audio.playSfx('coin', { rate: 1 + this.coinCombo * 0.06 });
+          effects.spawnBurst(c.x, c.y, '#ffd22b', 6);
+          this.coins.splice(i, 1);
+          continue;
+        }
+        if (c.x < -40) this.coins.splice(i, 1);
+      }
+
+      // Pickups (Persistent Vegemite Shield & Heart!)
+      for (let i = this.pickups.length - 1; i >= 0; i--) {
+        const pk = this.pickups[i];
+        pk.phase += dt * 5.2;
+        pk.x -= dx;
+        if (!r.inBarrel && Math.hypot(pk.x - r.x, pk.y - (r.y - 42)) < 46) {
+          if (pk.kind === 'heart') {
+            r.lives = Math.min(r.maxLives, r.lives + 1);
+            audio.playSfx('star');
+            effects.spawnBurst(pk.x, pk.y, '#ff4d6d', 16);
+            effects.addPopup(pk.x, pk.y - 20, '+1 HEART!', '#ff4d6d', 12);
+          } else {
+            r.shieldActive = true;
+            r.shieldTimer = 0; // Persistent 1-Hit Vegemite Shield!
+            this.score += 10;
+            audio.playTone('shield');
+            effects.spawnBurst(pk.x, pk.y, '#ffd22b', 18);
+            effects.addPopup(pk.x, pk.y - 20, 'VEGEMITE SHIELD!', '#ffd22b', 11);
+          }
+          this.pickups.splice(i, 1);
+          continue;
+        }
+        if (pk.x < -50) this.pickups.splice(i, 1);
+      }
+
+      // ==================== OBSTACLES & GROUND-ALIGNED STORY ENEMIES ====================
+      for (let i = this.obstacles.length - 1; i >= 0; i--) {
+        const o = this.obstacles[i];
+        o.phase += dt * 7;
+        o.x -= dx * (o.speedMult || 1);
+
+        if (o.kind === 'echidna') {
+          if (o.coilTimer > 0) {
+            o.coilTimer -= dt;
+            o.y = this.groundY - o.h;
+            if (o.coilTimer <= 0) { o.vy = -530; o.leaping = true; }
+          } else {
+            o.vy += 1260 * dt;
+            o.y += o.vy * dt;
+            o.rot -= 10 * dt;
+            if (o.y >= this.groundY - o.h) {
+              o.y = this.groundY - o.h;
+              o.vy = 0;
+              o.leaping = false;
+              o.coilTimer = 0.85;
+            }
+          }
+          if (!o.styled && o.leaping && r.ducking && Math.abs((o.x + o.w / 2) - r.x) < 28 && o.y + o.h < rBox.y) {
+            o.styled = true;
+            this.score += 10;
+            audio.playTone('closeCall');
+            effects.spawnBurst(r.x, r.y - 22, '#42e66a', 10);
+            effects.addPopup(r.x + 14, r.y - 64, 'STYLE SLIDE! +10', '#42e66a', 11);
+          }
+        } else if (o.kind === 'boulder') {
+          o.rot -= (dx * (o.speedMult || 1.12)) / (o.w * 0.5);
+        } else if (o.kind === 'croc') {
+          o.cycleTimer = (o.cycleTimer + dt) % 2.6;
+          o.snapping = o.cycleTimer > 1.55 && o.cycleTimer < 2.20;
+          o.warning = o.cycleTimer > 1.10 && o.cycleTimer <= 1.55;
+          // Exact dynamic height matching grounded resting vs open-jaw snap!
+          o.h = o.snapping ? 40 : 26;
+          o.y = this.groundY - o.h;
+        } else if (o.kind === 'snake') {
+          o.lungeTimer = (o.lungeTimer + dt) % 2.3;
+          o.coiled = o.lungeTimer > 1.45;
+          // Exact dynamic hitbox matching sleek slithering snake vs coiled strike!
+          const center = o.x + o.w * 0.5;
+          o.w = o.coiled ? 46 : 82;
+          o.h = o.coiled ? 48 : 26;
+          o.x = center - o.w * 0.5;
+          o.y = this.groundY - o.h;
+        } else if (o.kind === 'bear_fly') {
+          o.y = o.baseY + Math.sin(o.phase * 0.8) * 10;
+          if (!o.styled && r.ducking && Math.abs((o.x + o.w / 2) - r.x) < 28 && o.y + o.h <= rBox.y + 4) {
+            o.styled = true;
+            this.score += 8;
+            audio.playTone('closeCall');
+            effects.addPopup(r.x + 14, r.y - 62, 'SWOOP DUCK! +8', '#42e66a', 10);
+          }
+        } else if (o.kind === 'bear_ambush') {
+          // FAIR SPEED-COMPENSATED DROP: computes exact fall time so it ALWAYS lands >= 255px IN FRONT of runner!
+          if (!o.dropped) {
+            const dropDist = Math.max(40, (this.groundY - o.h) - o.y);
+            const tFall = Math.sqrt((2 * dropDist) / 1850);
+            const safeDropTriggerX = r.x + 255 + this.speed * tFall;
+            if (o.x <= safeDropTriggerX) {
+              o.dropped = true;
+              o.vy = 60;
+              audio.playSfx('rustle', { volume: 0.25 });
+              effects.spawnBurst(o.x + o.w / 2, o.y + 12, '#7ea832', 10);
+            }
+          } else if (o.y + o.h < this.groundY) {
+            o.vy += 1850 * dt;
+            o.y = Math.min(this.groundY - o.h, o.y + o.vy * dt);
+          }
+        }
+
+        if (!o.passed && o.x + o.w < rBox.x) {
+          o.passed = true;
+          this.score += 3;
+        }
+
+        if (r.inBarrel) {
+          if (o.x + o.w < -120) this.obstacles.splice(i, 1);
+          continue;
+        }
+
+        const padX = o.kind === 'bear_fly' ? 10 : 6;
+        const padY = o.kind === 'bear_fly' ? 6 : 6;
+        if (this._overlaps(rBox, o, padX, padY)) {
+          const isStompable =
+            o.kind === 'bear_ground' ||
+            (o.kind === 'bear_ambush' && o.dropped && o.y + o.h >= this.groundY - 14) ||
+            o.kind === 'snake' ||
+            (o.kind === 'croc' && !o.snapping);
+          const isSlideable =
+            o.kind === 'bear_ground' ||
+            (o.kind === 'bear_ambush' && o.dropped && o.y + o.h >= this.groundY - 14) ||
+            o.kind === 'snake';
+          const isStomp = r.vy >= -20 && r.y - 16 <= o.y + o.h * 0.52 && isStompable;
+
+          // 1. Parabolic Barrel Cannonball Smash OR Dash-KO!
+          if (isCannonball || (r.dashTimer > 0 && o.kind !== 'log' && o.kind !== 'sign')) {
+            this._koObstacle(o, i, isCannonball ? 'CANNON SMASH! +16' : 'DASH KO! +14', isCannonball ? 16 : 14);
+            continue;
+          }
+          // 2. Crisp Stomp-Bounce!
+          if (isStomp) {
+            r.vy = -700;
+            r.grounded = false;
+            r.jumpsUsed = 1;
+            r.airDashUsed = false;
+            if (o.kind === 'croc') {
+              this.score += 10;
+              audio.playSfx('spring', { rate: 1.15 });
+              effects.spawnBurst(o.x + o.w / 2, o.y, '#66e0c2', 12);
+              effects.addPopup(o.x + o.w / 2, o.y - 18, 'CROC HOP! +10', '#4af2ff', 11);
+            } else {
+              this.squashedBears.push({ x: o.x + o.w / 2, y: this.groundY, timer: 0.7 });
+              this._koObstacle(o, i, 'STOMP! +12', 12);
+            }
+            continue;
+          }
+          // 3. Crisp Slide-KO!
+          if ((r.ducking || r.slideAttackTimer > 0) && isSlideable) {
+            this._koObstacle(o, i, 'SLIDE KO! +12', 12);
+            continue;
+          }
+          // 4. Take hit (respecting Vegemite Shield!)
+          this._hitRunner(o.x + o.w / 2, o.y + o.h / 2);
+          this.obstacles.splice(i, 1);
+          continue;
+        }
+
+        if (o.x + o.w < -120) this.obstacles.splice(i, 1);
+      }
+
+      effects.update(dt, this.getCurrentStage(), true);
+    }
+
+    _fireFromBarrel(br) {
+      const r = this.runner;
+      br.flash = 1;
+      r.inBarrel = null;
+      r.barrelLoadTimer = 0;
+      r.barrelFlightTimer = 0.92;
+      r.vy = -530; // Graceful upward-right parabolic cannonball arc!
+      r.grounded = false;
+      r.ducking = false;
+      r.jumpsUsed = 1;
+      r.airDashUsed = false;
+      this.score += 15;
+      this.game.audio.playSfx('spring', { rate: 1.08 });
+      this.game.audio.playSfx('dash', { rate: 0.9 });
+      this.game.effects.triggerShake(8, 0.20);
+      this.game.effects.spawnBurst(br.x + 24, br.y - 12, '#ffd22b', 22);
+      this.game.effects.addPopup(br.x + 24, br.y - 42, 'BARREL BLAST!!', '#ffd22b', 12);
+    }
+
+    _koObstacle(o, idx, label, pts) {
+      this.score += pts;
+      this.koCount++;
+      this.game.audio.playSfx('stomp', { rate: 1.24 });
+      this.game.input.vibrate(38, 0.3);
+      this.game.effects.triggerShake(5, 0.12);
+      this.game.effects.spawnBurst(o.x + o.w / 2, o.y + o.h / 2, '#ffd22b', 14);
+      this.game.effects.addPopup(o.x + o.w / 2, o.y - 18, label, '#5cd6ff', 11);
+      this.launchedEnemies.push({
+        x: o.x + o.w / 2, y: o.y + o.h / 2, vx: 260, vy: -520, rot: 0, vrot: 15, timer: 0.85, kind: o.kind
+      });
+      this.obstacles.splice(idx, 1);
+    }
+
+    _hitRunner(hx, hy) {
+      const r = this.runner;
+      const audio = this.game.audio;
+      const effects = this.game.effects;
+      if (r.invulnTimer > 0 || r.inBarrel || r.barrelFlightTimer > 0) return;
+
+      if (r.shieldActive) {
+        r.shieldActive = false;
+        r.shieldTimer = 0;
+        r.invulnTimer = 1.25;
+        audio.playTone('shieldBreak');
+        this.game.input.vibrate(90, 0.55);
+        effects.triggerShake(8, 0.22);
+        effects.triggerFlash('#ffd22b', 0.32);
+        effects.spawnBurst(hx, hy, '#ffd22b', 20);
+        effects.addPopup(r.x + 14, r.y - 84, 'SHIELD REPELLED!', '#ffd22b', 12);
+        return;
+      }
+
+      r.lives -= 1;
+      this.coinCombo = 0;
+      this.feverTimer = 0;
+      if (r.lives > 0) {
+        r.invulnTimer = 1.5;
+        audio.playSfx('roar', { volume: 0.5 });
+        this.game.input.vibrate(140, 0.7);
+        effects.triggerShake(11, 0.28);
+        effects.triggerFlash('#ff3b3b', 0.42);
+        effects.spawnBurst(r.x, r.y - 40, '#ff3b3b', 16);
+        effects.addPopup(r.x + 10, r.y - 86, 'OUCH!', '#ff5555', 14);
+      } else {
+        this.game.triggerGameOver();
+      }
+    }
+
+    /**
+     * CAREFULLY PACED, CORE-FIRST ENDLESS PATTERN ORCHESTRATOR!
+     * - Relies heavily on crisp standard side-scroller patterns (Logs, Signs, Ground Bears,
+     *   Swoop-Under Gliders, Elevated Eucalyptus Branches & Leaf Springs).
+     * - Introduces biome enemies & optional High-Road Barrels / Dash Gates SUBTLY over time!
+     * - Never spawns two identical patterns back-to-back, and enforces generous safe recovery gaps.
+     */
+    _spawnFairPattern() {
+      const startX = this.cfg.WIDTH + 72;
+      const gY = this.groundY;
+      const biome = this.stageIndex;
+      const safeGap = Math.max(265, Math.round(this.speed * 0.72));
+      this.patternCount++;
+      this.patternsSinceBarrel++;
+      this.patternsSinceGate++;
+
+      // Per-biome curated pattern pools: core side-scroller mechanics stay front and center,
+      // while each biome has a clear, subtle gameplay flavor that evolves progressively!
+      let pool;
+      if (biome === 0) {
+        // BIOME 1 — GUMTREE MEADOW: Pure welcoming classic bush rhythm!
+        pool = [
+          'log_jump',
+          'sign_jump',
+          'ground_bear_arc',
+          'ground_bear_arc',
+          'glider_swoop_lane',
+          'high_road_branch',
+          'leaf_spring_coins'
+        ];
+      } else if (biome === 1) {
+        // BIOME 2 — RED-DIRT GORGE: Canyon Boulders, Coiling Echidnas, optional Barrels & Dash Gates!
+        pool = [
+          'canyon_boulder_jump',
+          'canyon_boulder_jump',
+          'echidna_style',
+          'echidna_style',
+          'gorge_boulder_branch',
+          'ground_bear_arc',
+          'glider_swoop_lane',
+          'sign_jump'
+        ];
+        if (this.patternsSinceBarrel >= 6) pool.push('high_road_barrel');
+      } else if (biome === 2) {
+        // BIOME 3 — BILLABONG CROSSING: Creek-Bank Crocs, Leaf Trampolines & Low Gliders!
+        pool = [
+          'billabong_croc_hop',
+          'billabong_croc_hop',
+          'creek_spring_croc',
+          'glider_swoop_lane',
+          'glider_swoop_lane',
+          'high_road_branch',
+          'leaf_spring_coins',
+          'ground_bear_arc'
+        ];
+        if (this.patternsSinceBarrel >= 7) pool.push('high_road_barrel');
+      } else if (biome === 3) {
+        // BIOME 4 — BRAMBLE HOLLOW: Black Snakes, Fair Canopy Drop Bears & Rhythm Combos!
+        pool = [
+          'black_snake_dash',
+          'black_snake_dash',
+          'fair_ambush_drop',
+          'fair_ambush_drop',
+          'double_rhythm_mix',
+          'high_road_branch',
+          'glider_swoop_lane',
+          'echidna_style'
+        ];
+        if (this.patternsSinceBarrel >= 7) pool.push('high_road_barrel');
+      } else {
+        // BIOME 5 — BLOOD-MOON CITADEL: High-speed Outback mastery remix!
+        pool = [
+          'double_rhythm_mix',
+          'double_rhythm_mix',
+          'gorge_boulder_branch',
+          'creek_spring_croc',
+          'fair_ambush_drop',
+          'black_snake_dash',
+          'canyon_boulder_jump',
+          'echidna_style',
+          'billabong_croc_hop'
+        ];
+        if (this.patternsSinceBarrel >= 6) pool.push('high_road_barrel');
+      }
+
+      // Avoid back-to-back repeats for lively rhythm!
+      let choice = pool[Math.floor(Math.random() * pool.length)];
+      if (choice === this.lastPatternChoice && pool.length > 1) {
+        choice = pool[(pool.indexOf(choice) + 1) % pool.length];
+      }
+      this.lastPatternChoice = choice;
+
+      let span = 210;
+
+      if (choice === 'log_jump') {
+        this.obstacles.push({ kind: 'log', x: startX, y: gY - 36, w: 58, h: 36, speedMult: 1, phase: 0 });
+        this._spawnCoinArc(startX - 18, gY - 118, 4, 34, 28);
+        span = 180;
+      } else if (choice === 'sign_jump') {
+        this.obstacles.push({ kind: 'sign', x: startX, y: gY - 48, w: 44, h: 48, speedMult: 1, phase: 0 });
+        this._spawnCoinArc(startX - 16, gY - 126, 3, 36, 26);
+        span = 170;
+      } else if (choice === 'ground_bear_arc') {
+        this.obstacles.push({ kind: 'bear_ground', x: startX, y: gY - 52, w: 46, h: 52, speedMult: 1.04, phase: 0 });
+        this._spawnCoinArc(startX - 24, gY - 128, 4, 34, 30);
+        span = 190;
+      } else if (choice === 'glider_swoop_lane') {
+        // Clean SLIDE-UNDER height: bottom at gY - 50 (generous clearance over 38px slide box!) OR Jump over!
+        this.obstacles.push({ kind: 'bear_fly', x: startX, y: gY - 92, baseY: gY - 92, w: 64, h: 40, speedMult: 1.05, phase: 0 });
+        this._spawnCoinRow(startX - 8, gY - 26, 4, 34);
+        span = 210;
+      } else if (choice === 'high_road_branch') {
+        this.platforms.push({ x: startX, y: gY - 126, w: 225, h: 20 });
+        this._spawnCoinRow(startX + 26, gY - 166, 5, 40);
+        this.obstacles.push({ kind: 'log', x: startX + 82, y: gY - 36, w: 58, h: 36, speedMult: 1, phase: 0 });
+        span = 265;
+      } else if (choice === 'leaf_spring_coins') {
+        const isLeaf = biome === 0 || biome === 2;
+        this.springs.push({ x: startX, y: gY - 34, w: isLeaf ? 76 : 58, h: 34, anim: 0, leaf: isLeaf });
+        this.platforms.push({ x: startX + 135, y: gY - 196, w: 215, h: 20 });
+        this._spawnCoinRow(startX + 155, gY - 236, 5, 38);
+        span = 370;
+      } else if (choice === 'dash_gate_reward') {
+        this.patternsSinceGate = 0;
+        // Shorter gate (96px tall) so players can ALWAYS cleanly jump over OR Dash/Slide smash for bonus!
+        this.dashGates.push({ x: startX, y: gY - 96, w: 34, h: 96, broken: false });
+        this._spawnCoinRow(startX + 62, gY - 52, 4, 34);
+        span = 240;
+      } else if (choice === 'echidna_style') {
+        this.obstacles.push({ kind: 'echidna', x: startX, y: gY - 32, w: 54, h: 32, speedMult: 1.02, vy: 0, rot: 0, coilTimer: 0.55, leaping: false, phase: 0 });
+        this._spawnCoinArc(startX - 10, gY - 128, 3, 36, 22);
+        span = 210;
+      } else if (choice === 'canyon_boulder_jump') {
+        this.obstacles.push({ kind: 'boulder', x: startX, y: gY - 52, w: 52, h: 52, speedMult: 1.12, rot: 0, phase: 0 });
+        this._spawnCoinArc(startX - 18, gY - 134, 4, 34, 34);
+        span = 225;
+      } else if (choice === 'gorge_boulder_branch') {
+        // Biome 2 Gorge twist: Elevated high-road branch with bonus coins over a rolling canyon boulder!
+        this.platforms.push({ x: startX, y: gY - 128, w: 230, h: 20 });
+        this._spawnCoinRow(startX + 26, gY - 168, 5, 40);
+        this.obstacles.push({ kind: 'boulder', x: startX + 125, y: gY - 52, w: 52, h: 52, speedMult: 1.12, rot: 0, phase: 0 });
+        span = 290;
+      } else if (choice === 'creek_spring_croc') {
+        // Biome 3 Billabong twist: Gum-Leaf Trampoline vaulting cleanly over a snapping creek Croc onto a high branch!
+        this.springs.push({ x: startX, y: gY - 34, w: 76, h: 34, anim: 0, leaf: true });
+        this.obstacles.push({ kind: 'croc', x: startX + 145, y: gY - 26, w: 108, h: 26, speedMult: 1.0, cycleTimer: 0.9, snapping: false, warning: false, phase: 0 });
+        this.platforms.push({ x: startX + 135, y: gY - 196, w: 220, h: 20 });
+        this._spawnCoinRow(startX + 155, gY - 236, 5, 38);
+        span = 390;
+      } else if (choice === 'high_road_barrel') {
+        // REFINED HIGH-ROAD LAUNCH BARREL: Optional bonus perched above a gentle ground lane,
+        // launching along a scenic parabolic coin arc with a guaranteed clean landing runway!
+        this.patternsSinceBarrel = 0;
+        this.barrels.push({ x: startX + 20, y: gY - 136, phase: 0, used: false, recoil: 0, flash: 0 });
+        // Scenic parabolic coin arc matching the Cannonball flight curve!
+        this._spawnCoinArc(startX + 130, gY - 255, 7, 46, 95);
+        // Optional ground bear + mid-air bear positioned squarely along the smash arc
+        this.obstacles.push({ kind: 'bear_ground', x: startX + 245, y: gY - 52, w: 46, h: 52, speedMult: 1.0, phase: 0 });
+        this.obstacles.push({ kind: 'bear_fly', x: startX + 380, y: gY - 185, baseY: gY - 185, w: 64, h: 40, speedMult: 1.0, phase: 1 });
+        // Extra generous span guarantees an obstacle-free landing runway after the barrel arc!
+        span = 620;
+      } else if (choice === 'billabong_croc_hop') {
+        this.obstacles.push({ kind: 'croc', x: startX, y: gY - 26, w: 108, h: 26, speedMult: 1.0, cycleTimer: 0.25, snapping: false, warning: false, phase: 0 });
+        this._spawnCoinArc(startX + 4, gY - 122, 4, 36, 26);
+        span = 250;
+      } else if (choice === 'black_snake_dash') {
+        this.obstacles.push({ kind: 'snake', x: startX, y: gY - 26, w: 82, h: 26, speedMult: 1.03, lungeTimer: 0, coiled: false, phase: 0 });
+        this._spawnCoinArc(startX - 4, gY - 118, 3, 38, 22);
+        span = 225;
+      } else if (choice === 'fair_ambush_drop') {
+        // Spawns well ahead off-screen so speed-compensated drop lands strictly >= 255px IN FRONT of player!
+        this.obstacles.push({ kind: 'bear_ambush', x: startX + 260, y: 120, w: 46, h: 54, vy: 0, dropped: false, speedMult: 1.0, phase: 0 });
+        this._spawnCoinRow(startX + 20, gY - 44, 3, 36);
+        span = 365;
+      } else {
+        // Double Rhythm Mix: Ground Sign -> guaranteed safe spacing -> Slide-Under Winged Glider!
+        this.obstacles.push({ kind: 'sign', x: startX, y: gY - 48, w: 44, h: 48, speedMult: 1, phase: 0 });
+        const midGap = Math.max(260, Math.round(this.speed * 0.68));
+        this.obstacles.push({ kind: 'bear_fly', x: startX + midGap, y: gY - 92, baseY: gY - 92, w: 64, h: 40, speedMult: 1.0, phase: 0 });
+        this._spawnCoinRow(startX + midGap - 6, gY - 26, 3, 34);
+        span = midGap + 200;
+      }
+
+      this.nextPatternDist = this.distance + span + safeGap;
+    }
+
+    _spawnCoinRow(startX, y, count, gap) {
+      for (let i = 0; i < count; i++) {
+        this.coins.push({ x: startX + i * gap, y, phase: i * 0.5 });
+      }
+    }
+
+    _spawnCoinArc(startX, peakY, count, gap, arcH) {
+      for (let i = 0; i < count; i++) {
+        const t = count > 1 ? i / (count - 1) : 0.5;
+        const y = peakY + Math.pow((t - 0.5) * 2, 2) * arcH;
+        this.coins.push({ x: startX + i * gap, y, phase: i * 0.6 });
+      }
+    }
+
+    _getRunnerBox() {
+      const r = this.runner;
+      if (r.barrelFlightTimer > 0) {
+        return { x: r.x - 38, y: r.y - 84, w: 76, h: 84 };
+      }
+      const h = r.ducking ? 38 : 74;
+      const w = r.ducking ? 56 : 34;
+      return { x: r.x - w / 2, y: r.y - h, w, h };
+    }
+
+    _overlaps(a, b, padX, padY) {
+      const px = padX || 0;
+      const py = padY != null ? padY : px;
+      return a.x < b.x + b.w - px && a.x + a.w > b.x + px && a.y < b.y + b.h - py && a.y + a.h > b.y + py;
+    }
+
+    /* =====================================================================
+     * PIXEL-ACCURATE PANORAMIC RENDERER + CLEAN ARCADE HUD
+     * =================================================================== */
+
+    renderWorld(ctx, frozen) {
+      const W = this.cfg.WIDTH;
+      const H = this.cfg.HEIGHT;
+      const assets = this.game.assets;
+      const t = this.animTime;
+      const curBiome = this._getBiome(this.stageIndex);
+      const prevBiome = this._getBiome(this.prevStageIndex);
+
+      // Smoothstep easing for lush, progressive ~4.5-second scenic background & terrain blending!
+      const rawFade = this.stageFade;
+      const easeFade = rawFade * rawFade * (3 - 2 * rawFade);
+
+      // 1. Seamless Story-Mode Panoramic Backgrounds with Slow Smoothstep Crossfade!
+      if (easeFade < 1) {
+        this._drawBiomeBackdrop(ctx, W, H, prevBiome, assets);
+        ctx.save();
+        ctx.globalAlpha = easeFade;
+        this._drawBiomeBackdrop(ctx, W, H, curBiome, assets);
+        ctx.restore();
+      } else {
+        this._drawBiomeBackdrop(ctx, W, H, curBiome, assets);
+      }
+
+      // 2. Crisp Ground Track with Progressive Terrain Color Blending!
+      const groundCol = easeFade < 1 ? lerpHexColor(prevBiome.groundColor, curBiome.groundColor, easeFade) : curBiome.groundColor;
+      const grassCol = easeFade < 1 ? lerpHexColor(prevBiome.grassColor, curBiome.grassColor, easeFade) : curBiome.grassColor;
+      const accentCol = easeFade < 1 ? lerpHexColor(prevBiome.groundAccent, curBiome.groundAccent, easeFade) : curBiome.groundAccent;
+
+      ctx.fillStyle = groundCol;
+      ctx.fillRect(0, this.groundY, W, H - this.groundY);
+      ctx.fillStyle = grassCol;
+      ctx.fillRect(0, this.groundY - 5, W, 11);
+      ctx.fillStyle = accentCol;
+      for (let gx = -Math.floor(this.scroll.ground); gx < W + 64; gx += 64) {
+        ctx.fillRect(gx, this.groundY + 14, 34, 8);
+        ctx.fillRect(gx + 20, this.groundY + 42, 26, 6);
+      }
+      ctx.fillStyle = '#18100a';
+      ctx.fillRect(0, this.groundY - 6, W, 2);
+
+      // 3. Elevated One-Way Eucalyptus Branches
+      for (let i = 0; i < this.platforms.length; i++) {
+        const pl = this.platforms[i];
+        ctx.fillStyle = '#6b4222';
+        ctx.fillRect(Math.round(pl.x), pl.y, pl.w, pl.h);
+        ctx.fillStyle = grassCol;
+        ctx.fillRect(Math.round(pl.x) - 4, pl.y - 5, pl.w + 8, 9);
+        ctx.strokeStyle = '#1b1108';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(Math.round(pl.x), pl.y, pl.w, pl.h);
+      }
+
+      // 4. Gum-Leaf Trampolines & Mushroom Springs (Exact Natural Aspect, Flush on Ground!)
+      const springImg = assets.get('runSpringPad');
+      const leafImg = assets.get('runLeafTrampoline');
+      for (let i = 0; i < this.springs.length; i++) {
+        const sp = this.springs[i];
+        const img = sp.leaf && leafImg ? leafImg : springImg;
+        const scY = sp.anim > 0 ? 1.30 : 1;
+        ctx.save();
+        ctx.translate(Math.round(sp.x + sp.w / 2), Math.round(this.groundY + 2));
+        ctx.scale(1 / Math.sqrt(scY), scY);
+        if (img) ctx.drawImage(img, -sp.w / 2, -sp.h, sp.w, sp.h);
+        else { ctx.fillStyle = '#ff4b3a'; ctx.fillRect(-sp.w / 2, -sp.h, sp.w, sp.h); }
+        ctx.restore();
+      }
+
+      // 5. Refined High-Road Wooden Launch Barrels (Tilted Up-Right + Launch Trajectory Dots!)
+      const barrelImg = assets.get('runLaunchBarrel');
+      for (let i = 0; i < this.barrels.length; i++) {
+        const br = this.barrels[i];
+        if (br.used && this.runner.inBarrel !== br && br.flash <= 0) continue;
+        const isOccupied = this.runner.inBarrel === br;
+        const bob = isOccupied ? 0 : Math.sin(br.phase) * 5;
+        const recoilOff = isOccupied ? br.recoil * 10 : 0;
+
+        // Subtle golden parabolic aim dots when open or occupied!
+        if (!br.used || isOccupied) {
+          ctx.save();
+          ctx.fillStyle = isOccupied ? 'rgba(255, 226, 72, 0.92)' : 'rgba(255, 210, 43, 0.48)';
+          for (let d = 1; d <= 5; d++) {
+            const dtDot = d * 0.11;
+            const px = br.x + 30 + dtDot * 440;
+            const py = br.y + bob - 14 + (-440 * dtDot + 0.5 * 1160 * dtDot * dtDot);
+            ctx.beginPath();
+            ctx.arc(px, py, isOccupied ? 4.5 : 3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        ctx.save();
+        ctx.translate(Math.round(br.x - recoilOff * 0.85), Math.round(br.y + bob + recoilOff * 0.52));
+        // Rotate upright barrel mouth +58° clockwise => aiming cleanly up-and-right!
+        ctx.rotate(0.98);
+        if (isOccupied) {
+          ctx.scale(1.14, 0.86);
+        }
+        if (barrelImg) {
+          ctx.drawImage(barrelImg, -32, -32, 64, 64);
+        } else {
+          ctx.fillStyle = '#c47528';
+          ctx.fillRect(-22, -26, 44, 52);
+        }
+        if (br.flash > 0) {
+          ctx.fillStyle = `rgba(255, 240, 140, ${br.flash * 0.65})`;
+          ctx.beginPath();
+          ctx.arc(0, -26, 26, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // 6. Cracked Dash-Break Gates
+      for (let i = 0; i < this.dashGates.length; i++) {
+        const dg = this.dashGates[i];
+        if (dg.broken) continue;
+        ctx.fillStyle = '#b55630';
+        ctx.fillRect(Math.round(dg.x), dg.y, dg.w, dg.h);
+        ctx.strokeStyle = '#5cd6ff';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(Math.round(dg.x), dg.y, dg.w, dg.h);
+        ctx.beginPath();
+        ctx.moveTo(dg.x + 6, dg.y + 16);
+        ctx.lineTo(dg.x + 24, dg.y + 46);
+        ctx.lineTo(dg.x + 10, dg.y + 80);
+        ctx.stroke();
+        ctx.font = '7px "PressStart2P", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#5cd6ff';
+        ctx.fillText('DASH ▶', dg.x + dg.w / 2, dg.y - 10);
+      }
+
+      // 7. Coins & Pickups (Persistent Vegemite Shield & Healing Heart!)
+      const coinImg = assets.getAnimFrame('coinSpin', t, 8, 'runCoinGum');
+      for (let i = 0; i < this.coins.length; i++) {
+        const c = this.coins[i];
+        const cy = c.y + Math.sin(c.phase) * 4;
+        if (coinImg) ctx.drawImage(coinImg, Math.round(c.x - 14), Math.round(cy - 14), 28, 28);
+        else { ctx.fillStyle = '#ffd22b'; ctx.beginPath(); ctx.arc(c.x, cy, 11, 0, Math.PI * 2); ctx.fill(); }
+      }
+
+      const shieldImg = assets.get('pickupShield');
+      for (let i = 0; i < this.pickups.length; i++) {
+        const pk = this.pickups[i];
+        const py = pk.y + Math.sin(pk.phase) * 6;
+        ctx.save();
+        ctx.translate(Math.round(pk.x), Math.round(py));
+        ctx.fillStyle = pk.kind === 'heart' ? 'rgba(255, 75, 110, 0.28)' : 'rgba(255, 210, 43, 0.28)';
+        ctx.beginPath(); ctx.arc(0, 0, 26, 0, Math.PI * 2); ctx.fill();
+        if (pk.kind === 'heart') {
+          ctx.fillStyle = '#ff3b5c'; ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ffffff'; ctx.fillRect(-6, -2, 12, 4); ctx.fillRect(-2, -6, 4, 12);
+        } else if (shieldImg) {
+          ctx.drawImage(shieldImg, -20, -20, 40, 40);
+        } else {
+          ctx.fillStyle = '#ffd22b'; ctx.fillRect(-12, -16, 24, 32);
+          ctx.fillStyle = '#1b1108'; ctx.fillRect(-9, -10, 18, 22);
+          ctx.fillStyle = '#e52521'; ctx.fillRect(-8, -4, 16, 9);
+        }
+        ctx.restore();
+      }
+
+      // 8. PIXEL-ACCURATE, NATURAL-ASPECT, GROUND-ALIGNED ENEMIES & OBSTACLES!
+      const walkBear = assets.getAnimFrame('runnerWalkBear', t, 9, 'runBearWalk1');
+      const flyBear = assets.getAnimFrame('runnerFlyBear', t, 10, 'bear');
+      const dropBear = assets.getAnimFrame('runnerDropBear', t, 10, 'bear');
+      const echCoil = assets.get('runEchidnaCoil');
+      const echRoll = assets.getAnimFrame('echidnaRoll', t, 12, 'runEchidnaRoll1');
+      const boulderImg = assets.get('runCanyonBoulder');
+      const crocFloat = assets.get('runCrocFloat');
+      const crocSnap = assets.get('runCrocSnap');
+      const snakeSlither = assets.get('runSnakeSlither');
+      const snakeCoil = assets.get('runSnakeCoil');
+      const logImg = assets.get('runObstacleLog');
+      const signImg = assets.get('runObstacleSign');
+      const squashImg = assets.get('runBearSquashed');
+
+      for (let i = 0; i < this.squashedBears.length; i++) {
+        const sb = this.squashedBears[i];
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, sb.timer * 2);
+        if (squashImg) ctx.drawImage(squashImg, Math.round(sb.x - 34), Math.round(sb.y - 33), 68, 36);
+        ctx.restore();
+      }
+
+      for (let i = 0; i < this.obstacles.length; i++) {
+        const o = this.obstacles[i];
+        const cx = Math.round(o.x + o.w / 2);
+        ctx.save();
+
+        // Subtle grounded contact shadow on groundY for all ground/jumping enemies!
+        if (o.kind !== 'bear_fly') {
+          const shadowW = o.kind === 'croc' ? 54 : o.kind === 'snake' ? 38 : 26;
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+          ctx.beginPath();
+          ctx.ellipse(cx, this.groundY + 1, shadowW, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        if (o.kind === 'bear_ground') {
+          // bear_walk_1..3: 108x102 (aspect 1.06, 2% botPad) => 66x62 flush on groundY!
+          if (walkBear) ctx.drawImage(walkBear, cx - 33, Math.round(this.groundY - 60), 66, 62);
+        } else if (o.kind === 'bear_fly') {
+          // bear_fly_1..3: 144x108 with visible content at (9, 6, 135, 75) => source-crop into 76x42!
+          if (flyBear) {
+            if (flyBear.width >= 140 && flyBear.height >= 100) {
+              ctx.drawImage(flyBear, 9, 6, 135, 75, cx - 38, Math.round(o.y - 1), 76, 42);
+            } else {
+              ctx.drawImage(flyBear, cx - 38, Math.round(o.y - 1), 76, 42);
+            }
+          }
+        } else if (o.kind === 'bear_ambush') {
+          const landed = o.dropped && o.y + o.h >= this.groundY - 8;
+          if (!landed) {
+            ctx.fillStyle = 'rgba(255, 65, 45, 0.26)';
+            ctx.beginPath();
+            ctx.ellipse(cx, this.groundY - 2, 26, 6, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.font = '13px "PressStart2P", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#ff4b3a';
+            ctx.fillText('!', cx, Math.max(84, o.y - 12));
+          }
+          if (landed && walkBear) {
+            ctx.drawImage(walkBear, cx - 33, Math.round(this.groundY - 60), 66, 62);
+          } else if (dropBear) {
+            // bear_drop_1..2: 156x224 (aspect 0.70) => crisp 50x72!
+            ctx.drawImage(dropBear, cx - 25, Math.round(o.y + o.h - 70), 50, 72);
+          }
+        } else if (o.kind === 'echidna') {
+          // echidna_coil: 110x55 (asp 2.00) => 68x34 | echidna_roll: 100x60 (asp 1.67) => 56x34!
+          ctx.translate(cx, Math.round(o.y + o.h / 2));
+          if (o.leaping) {
+            ctx.rotate(o.rot);
+            if (echRoll) ctx.drawImage(echRoll, -28, -17, 56, 34);
+          } else {
+            if (echCoil) ctx.drawImage(echCoil, -34, -17, 68, 34);
+          }
+        } else if (o.kind === 'boulder') {
+          // canyon_boulder: 144x144 (asp 1.00) => 56x56 flush on groundY!
+          ctx.translate(cx, Math.round(this.groundY - 27));
+          ctx.rotate(o.rot);
+          if (boulderImg) ctx.drawImage(boulderImg, -28, -28, 56, 56);
+          else { ctx.fillStyle = '#a8522b'; ctx.beginPath(); ctx.arc(0, 0, 26, 0, Math.PI * 2); ctx.fill(); }
+        } else if (o.kind === 'croc') {
+          // Source-crop exact visible croc body out of 220x220 canvas so it NEVER squishes or floats!
+          if (o.warning) {
+            ctx.font = '9px "PressStart2P", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#ffd22b';
+            ctx.fillText('SNAP!', cx, this.groundY - 46);
+          }
+          if (o.snapping && crocSnap) {
+            // croc_snap visible bbox: (2, 75, 216, 70) => crisp 124x40 flush on groundY!
+            if (crocSnap.width >= 200 && crocSnap.height >= 200) {
+              ctx.drawImage(crocSnap, 2, 75, 216, 70, cx - 62, Math.round(this.groundY - 40), 124, 40);
+            } else {
+              ctx.drawImage(crocSnap, cx - 62, Math.round(this.groundY - 40), 124, 40);
+            }
+          } else if (crocFloat) {
+            // croc_float visible bbox: (2, 90, 216, 40) => crisp 124x24 flush on groundY!
+            if (crocFloat.width >= 200 && crocFloat.height >= 200) {
+              ctx.drawImage(crocFloat, 2, 90, 216, 40, cx - 62, Math.round(this.groundY - 24), 124, 24);
+            } else {
+              ctx.drawImage(crocFloat, cx - 62, Math.round(this.groundY - 24), 124, 24);
+            }
+          }
+        } else if (o.kind === 'snake') {
+          // snake_slither: 155x46 (asp 3.37) => sleek 96x29 | snake_coil: 156x154 (asp 1.01) => upright 54x54!
+          if (o.coiled && snakeCoil) {
+            ctx.drawImage(snakeCoil, cx - 27, Math.round(this.groundY - 54), 54, 54);
+          } else if (snakeSlither) {
+            ctx.drawImage(snakeSlither, cx - 48, Math.round(this.groundY - 29), 96, 29);
+          }
+        } else if (o.kind === 'log') {
+          // obstacle_log: 100x60 (asp 1.67) => 70x42 flush on groundY!
+          if (logImg) ctx.drawImage(logImg, cx - 35, Math.round(this.groundY - 40), 70, 42);
+        } else if (o.kind === 'sign') {
+          // obstacle_sign: 90x80 (asp 1.12) => 60x54 flush on groundY!
+          if (signImg) ctx.drawImage(signImg, cx - 30, Math.round(this.groundY - 52), 60, 54);
+        }
+        ctx.restore();
+      }
+
+      // Launched Tumbling Enemies & Debris
+      for (let i = 0; i < this.launchedEnemies.length; i++) {
+        const lb = this.launchedEnemies[i];
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, lb.timer * 2);
+        ctx.translate(Math.round(lb.x), Math.round(lb.y));
+        ctx.rotate(lb.rot);
+        if (dropBear) ctx.drawImage(dropBear, -25, -36, 50, 72);
+        ctx.restore();
+      }
+      for (let i = 0; i < this.debris.length; i++) {
+        const d = this.debris[i];
+        ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(d.rot);
+        ctx.fillStyle = d.color; ctx.fillRect(-d.size / 2, -d.size / 2, d.size, d.size);
+        ctx.restore();
+      }
+
+      // 9. SELECTED CHARACTER RUNNER (Hidden cleanly while tucked inside a Wooden Launch Barrel!)
+      if (!this.runner.inBarrel) {
+        this._drawRunner(ctx, assets, t);
+      }
+
+      if (!frozen) this.game.effects.drawForeground(ctx);
+    }
+
+    _drawBiomeBackdrop(ctx, W, H, biome, assets) {
+      const bgImg = assets.get(biome.bgKey) || assets.get('bgDay');
+      if (bgImg) {
+        const aspect = bgImg.width / Math.max(1, bgImg.height);
+        const drawH = H;
+        const drawW = Math.max(W + 140, Math.round(drawH * aspect));
+        const shift = Math.round(this.scroll.bg % drawW);
+        ctx.drawImage(bgImg, -shift, 0, drawW, drawH);
+        ctx.drawImage(bgImg, drawW - shift, 0, drawW, drawH);
+      } else {
+        const grad = ctx.createLinearGradient(0, 0, 0, H);
+        grad.addColorStop(0, biome.skyTop);
+        grad.addColorStop(1, biome.skyBottom);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, H);
+      }
+      ctx.fillStyle = biome.tint;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    _drawRunner(ctx, assets, t) {
+      const r = this.runner;
+
+      // Dash / Cannonball Afterimages
+      for (let i = 0; i < r.afterimages.length; i++) {
+        const g = r.afterimages[i];
+        const aSpr = assets.get('runPlayerDoubleJump') || assets.get('runPlayerJump');
+        if (!aSpr) continue;
+        ctx.save();
+        ctx.globalAlpha = g.alpha * 0.5;
+        ctx.drawImage(aSpr, Math.round(g.x - 36), Math.round(g.y - 92), 72, 94);
+        ctx.restore();
+      }
+
+      if (r.invulnTimer > 0 && Math.floor(t * 16) % 2 === 0) return;
+
+      // Persistent Vegemite Shield Aura!
+      if (r.shieldActive) {
+        const pulse = 0.5 + 0.5 * Math.sin(t * 8);
+        ctx.save();
+        ctx.strokeStyle = '#ffd22b'; ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.arc(r.x, r.y - (r.ducking ? 24 : 44), 46 + pulse * 3, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 210, 43, 0.16)'; ctx.fill();
+        ctx.restore();
+      }
+
+      let spr = null;
+      if (!r.grounded) {
+        spr = r.jumpsUsed >= 2
+          ? (assets.get('runPlayerDoubleJump') || assets.get('runPlayerJump'))
+          : r.vy > 110
+          ? (assets.get('runPlayerFall') || assets.get('runPlayerJump'))
+          : (assets.get('runPlayerJump') || assets.get('playerRight'));
+      } else if (r.ducking) {
+        spr = assets.get('runPlayerDuck') || assets.get('playerRight');
+      } else {
+        const fps = Math.max(10, Math.min(18, Math.round(this.speed / 24)));
+        spr = assets.getAnimFrame('runnerRun', t, fps, 'playerRight');
+      }
+
+      const drawW = r.ducking ? 92 : 72;
+      const drawH = r.ducking ? 59 : 96;
+
+      if (r.ducking) {
+        ctx.fillStyle = 'rgba(255, 218, 66, 0.55)';
+        ctx.fillRect(Math.round(r.x - 52), Math.round(r.y - 32), 26, 4);
+        ctx.fillRect(Math.round(r.x - 60), Math.round(r.y - 18), 32, 4);
+      }
+
+      ctx.save();
+      if (r.barrelFlightTimer > 0) {
+        // Golden Cannonball comet aura around tucked aerial pose!
+        ctx.fillStyle = 'rgba(255, 210, 43, 0.25)';
+        ctx.beginPath(); ctx.arc(r.x, r.y - 44, 42, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ffd22b'; ctx.lineWidth = 4; ctx.stroke();
+        ctx.translate(Math.round(r.x), Math.round(r.y - 44));
+        ctx.rotate(t * 16);
+        if (spr) ctx.drawImage(spr, -34, -44, 68, 88);
+      } else {
+        ctx.translate(Math.round(r.x), Math.round(r.y + (r.ducking ? 3 : 2)));
+        ctx.scale(r.scaleX, r.scaleY);
+        if (spr) ctx.drawImage(spr, -drawW / 2, -drawH, drawW, drawH);
+      }
+      ctx.restore();
+    }
+
+    renderHud(ctx) {
+      if (this.lockBiomeIndex != null) return; // Embedded Story stampede draws its own header
+      const W = this.cfg.WIDTH;
+      const r = this.runner;
+      const biome = this._getBiome(this.stageIndex);
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(8, 16, 12, 0.72)';
+      ctx.fillRect(0, 0, W, 58);
+      ctx.fillStyle = biome.accent;
+      ctx.fillRect(0, 56, W, 2);
+
+      // Left: Pixel Hearts + Dash Bar + Vegemite Shield Badge!
+      for (let i = 0; i < r.maxLives; i++) {
+        const hx = 14 + i * 24;
+        const hy = 10;
+        ctx.fillStyle = i < r.lives ? '#ff3b3b' : 'rgba(255,255,255,0.22)';
+        ctx.fillRect(hx + 2, hy, 5, 5);
+        ctx.fillRect(hx + 10, hy, 5, 5);
+        ctx.fillRect(hx, hy + 4, 17, 5);
+        ctx.fillRect(hx + 3, hy + 9, 11, 4);
+        ctx.fillRect(hx + 6, hy + 13, 5, 3);
+      }
+      const dashReady = r.dashCooldown <= 0 && (r.grounded || !r.airDashUsed);
+      const dashPct = r.dashCooldown > 0 ? Math.max(0, 1 - r.dashCooldown / 0.52) : dashReady ? 1 : 0.25;
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      ctx.fillRect(14, 34, 64, 10);
+      ctx.fillStyle = dashReady ? '#5cd6ff' : '#3a718c';
+      ctx.fillRect(14, 34, Math.round(64 * dashPct), 10);
+      if (r.shieldActive) {
+        ctx.fillStyle = '#ffd22b';
+        ctx.fillRect(86, 32, 54, 14);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '6px "PressStart2P", monospace';
+        ctx.fillStyle = '#1b1108';
+        ctx.fillText('SHIELD', 113, 39.5);
+      }
+
+      // Center: Score + Biome Name + Combo!
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '14px "PressStart2P", monospace';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(`SCORE ${Math.round(this.score)}`, W / 2, 20);
+      ctx.font = '7px "PressStart2P", monospace';
+      ctx.fillStyle = biome.accent;
+      ctx.fillText(
+        `${biome.name}${this.coinCombo > 1 ? ` • x${this.coinCombo} COMBO` : ''}`,
+        W / 2,
+        42
+      );
+
+      // Right: Coins & Distance (cleanly left of ☰ corner drawer!)
+      ctx.textAlign = 'right';
+      ctx.font = '8px "PressStart2P", monospace';
+      ctx.fillStyle = '#ffd22b';
+      ctx.fillText(`COINS ${this.coinsCollected}`, W - 56, 20);
+      ctx.fillStyle = '#8ef5b8';
+      ctx.fillText(`${Math.floor(this.distance / 12)}M`, W - 56, 40);
+      ctx.restore();
+    }
+  }
+
+  global.DBS = global.DBS || {};
+  global.DBS.ModeRegistry = global.DBS.ModeRegistry || Object.create(null);
+  global.DBS.ModeRegistry.BushRunMode = BushRunMode;
+})(window);
