@@ -279,24 +279,17 @@
       }
     }
 
-    _loadUnlockedCharacters() {
-      const set = { classic: true };
-      try {
-        const raw = localStorage.getItem(CHAR_UNLOCK_STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) {
-            parsed.forEach((id) => {
-              if (CHARACTERS.some((c) => c.id === id)) set[id] = true;
-            });
-          } else if (parsed && typeof parsed === 'object') {
-            Object.keys(parsed).forEach((id) => {
-              if (parsed[id] && CHARACTERS.some((c) => c.id === id)) set[id] = true;
-            });
-          }
-        }
-      } catch (e) {}
+    _allUnlockedMap() {
+      const set = {};
+      CHARACTERS.forEach((c) => {
+        set[c.id] = true;
+      });
       return set;
+    }
+
+    _loadUnlockedCharacters() {
+      // All characters remain unlocked by default!
+      return this._allUnlockedMap();
     }
 
     _saveUnlockedCharacters() {
@@ -306,8 +299,7 @@
     }
 
     isCharacterUnlocked(id) {
-      if (id === 'classic') return true;
-      return !!(this.unlockedCharacters && this.unlockedCharacters[id]);
+      return CHARACTERS.some((c) => c.id === id);
     }
 
     unlockCharacter(id) {
@@ -319,14 +311,13 @@
     }
 
     unlockAllCharacters() {
-      CHARACTERS.forEach((c) => {
-        this.unlockedCharacters[c.id] = true;
-      });
+      this.unlockedCharacters = this._allUnlockedMap();
       this._saveUnlockedCharacters();
     }
 
     resetCharacterProgress() {
-      this.unlockedCharacters = { classic: true };
+      // Reset active hero back to Classic while keeping all characters unlocked by default
+      this.unlockedCharacters = this._allUnlockedMap();
       this.activeCharacter = 'classic';
       try {
         localStorage.removeItem(CHAR_STORAGE_KEY);
