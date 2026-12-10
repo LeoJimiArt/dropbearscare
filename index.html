@@ -124,14 +124,12 @@
             <div id="touchJoystickKnob" class="joystick-knob" aria-hidden="true"></div>
           </div>
 
-          <!-- Bush Run Left Thumb Cluster (PS5 □ + ○) -->
-          <div id="touchRunLeft" class="runner-left-pad">
-            <button id="touchRunLeftDash" class="arcade-btn ps-face-btn ps-face-sm ps-btn-sq" type="button" aria-label="Square — Dash">
-              □
-            </button>
-            <button id="touchRunLeftSlide" class="arcade-btn ps-face-btn ps-face-lg ps-btn-o" type="button" aria-label="Circle — Slide">
-              ○
-            </button>
+          <!-- Bush Run Left Arrow Keys (▲ Jump, ▼ Slide, ◀/▶ Dash) -->
+          <div id="touchRunLeft" class="runner-arrow-pad" role="group" aria-label="Bush Run Arrow Keys">
+            <button id="touchRunArrowUp" class="arrow-key-btn arrow-up" type="button" aria-label="Up — Jump">▲</button>
+            <button id="touchRunArrowLeft" class="arrow-key-btn arrow-left" type="button" aria-label="Left">◀</button>
+            <button id="touchRunArrowRight" class="arrow-key-btn arrow-right" type="button" aria-label="Right — Dash">▶</button>
+            <button id="touchRunArrowDown" class="arrow-key-btn arrow-down" type="button" aria-label="Down — Slide">▼</button>
           </div>
         </div>
       </aside>
@@ -161,11 +159,16 @@
             </button>
           </div>
 
-          <!-- Bush Run Right Thumb Pad (PS5 □ + ✕) -->
+          <!-- Bush Run Right Action Buttons (□ Dash, ○ Slide, ✕ Jump) -->
           <div id="touchRightRunner" class="runner-right-pad">
-            <button id="touchRunDash" class="arcade-btn ps-face-btn ps-face-sm ps-btn-sq" type="button" aria-label="Square — Dash">
-              □
-            </button>
+            <div class="runner-right-top">
+              <button id="touchRunDash" class="arcade-btn ps-face-btn ps-face-sm ps-btn-sq" type="button" aria-label="Square — Dash">
+                □
+              </button>
+              <button id="touchRunSlide" class="arcade-btn ps-face-btn ps-face-sm ps-btn-o" type="button" aria-label="Circle — Slide">
+                ○
+              </button>
+            </div>
             <button id="touchRunJump" class="arcade-btn ps-face-btn ps-face-lg ps-btn-x" type="button" aria-label="Cross — Jump">
               ✕
             </button>

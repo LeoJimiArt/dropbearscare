@@ -134,8 +134,6 @@
       runCoinGum2: 'assets/bushrun/coin_gum_2.png',
       runCoinGum3: 'assets/bushrun/coin_gum_3.png',
       storyMapBg: 'assets/story/world1_map.jpg',
-      storyMapBgWest: 'assets/story/world1_map_west.jpg',
-      storyMapBgEast: 'assets/story/world1_map_east.jpg',
       storyBgCanopy: 'assets/story/bg_canopy.png',
       storyBgGorge: 'assets/story/bg_gorge.jpg',
       storyBgBillabong: 'assets/story/bg_billabong.jpg',
@@ -422,20 +420,27 @@
 
     _loadImage(key, src, required) {
       return new Promise((resolve) => {
+        let settled = false;
+        const finish = (val) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          this.images[key] = val;
+          this.loadedCount++;
+          resolve(val);
+        };
+        const timer = setTimeout(() => {
+          if (required) console.warn('[DropBearScare] Image load timed out:', src);
+          finish(null);
+        }, 4500);
         const img = new Image();
         img.decoding = 'async';
-        img.onload = () => {
-          this.images[key] = img;
-          this.loadedCount++;
-          resolve(img);
-        };
+        img.onload = () => finish(img);
         img.onerror = () => {
           if (required) {
             console.warn('[DropBearScare] Required image failed to load:', src);
           }
-          this.images[key] = null;
-          this.loadedCount++;
-          resolve(null);
+          finish(null);
         };
         img.src = src;
       });

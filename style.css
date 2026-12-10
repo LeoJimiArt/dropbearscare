@@ -482,7 +482,7 @@ body.is-phone-ui .utility-fab:active {
 
 /* Mode-Adaptive Switching driven by #cabinetShell[data-touch-layout] & [data-mode-id] */
 .joystick-base,
-.runner-left-pad,
+.runner-arrow-pad,
 .action-diamond,
 .runner-right-pad,
 .vertical-right-pad {
@@ -495,8 +495,8 @@ body.is-phone-ui .utility-fab:active {
   display: flex;
 }
 
-.cabinet-shell[data-touch-layout="runner"] .runner-left-pad {
-  display: flex;
+.cabinet-shell[data-touch-layout="runner"] .runner-arrow-pad {
+  display: grid;
 }
 
 .cabinet-shell[data-touch-layout="platformer"] .action-diamond {
@@ -513,6 +513,54 @@ body.is-phone-ui .utility-fab:active {
 
 .cabinet-shell[data-mode-id="classic"] .vert-dash-only {
   display: none;
+}
+
+/* Bush Run Crisp Translucent Arrow Keys Pad (▲ Jump, ▼ Slide, ◀/▶ Dash) */
+.runner-arrow-pad {
+  width: clamp(134px, 22vw, 162px);
+  height: clamp(134px, 22vw, 162px);
+  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-rows: 1fr 1fr 1fr;
+  gap: 5px;
+  pointer-events: none;
+  touch-action: none;
+}
+
+.arrow-key-btn {
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.94);
+  background: rgba(14, 22, 16, 0.52);
+  border: 2px solid rgba(255, 255, 255, 0.42);
+  border-radius: 11px;
+  opacity: 0.54;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
+  transition: transform 0.05s ease, opacity 0.08s ease, background 0.08s ease;
+}
+
+.arrow-key-btn.is-active,
+.arrow-key-btn:active {
+  opacity: 0.95;
+  transform: scale(0.92);
+  background: rgba(80, 170, 255, 0.8);
+  border-color: #ffffff;
+}
+
+.arrow-up { grid-column: 2; grid-row: 1; }
+.arrow-left { grid-column: 1; grid-row: 2; }
+.arrow-right { grid-column: 3; grid-row: 2; }
+.arrow-down { grid-column: 2; grid-row: 3; }
+
+.runner-right-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 /* Sleek Translucent PS5-Style Virtual Analog Joystick */
@@ -694,7 +742,6 @@ body.is-phone-ui .utility-fab:active {
 }
 
 /* Bush Run & Vertical Mode Stacked Translucent PS5 Face Buttons */
-.runner-left-pad,
 .runner-right-pad,
 .vertical-right-pad {
   flex-direction: column;

@@ -261,7 +261,8 @@
         this.onUserInteraction();
         if (e.pointerType === 'touch') {
           this.lastDevice = 'touch';
-          this.touchJustPressed.any = true;
+          // NOTE: Do NOT set touchJustPressed.any here — canvas clicks handle Intro/Menu taps cleanly
+          // without firing pointerdown -> MENU followed by delayed synthetic click -> Classic Mode!
           this.touch.dragging = true;
           this.touch.activePointerId = e.pointerId;
           this.touch.dragTargetX = toGameX(e.clientX);

@@ -2093,132 +2093,123 @@
       const H = this.cfg.HEIGHT;
       const nodes = this.world.nodes;
       const selected = this._getNode(this.selectedNodeId);
-      const mapTop = 54;
-      const mapH = 446;
-      const baseMapW = 576;
-      const mapOffX = Math.round((W - baseMapW) / 2);
+      const isWide = W >= 820;
+      const ribbonH = 54;
 
-      // 1. BRIGHT, VIBRANT PANORAMIC RURAL AUSTRALIAN BUSH MAP!
-      // Center 576px stays 100% untouched & unstretched; widescreen landscape displays generated West & East Outback wings!
+      // Compute map box:
+      //  - Portrait / Desktop (576x720): classic top 576x446 map + bottom Stage Info Card.
+      //  - Landscape Phone/Tablet (W >= 820): HUGE full-height unstretched map on LEFT + dedicated Level Select panel on RIGHT!
+      const sidePanelW = isWide ? Math.min(410, Math.max(330, Math.round(W * 0.36))) : 0;
+      let mapX = 0;
+      let mapY = ribbonH;
+      let mapW = 576;
+      let mapH = 446;
+      let mapScale = 1;
+      if (isWide) {
+        const availW = W - sidePanelW - 44;
+        const availH = H - ribbonH - 26;
+        mapScale = Math.min(availW / 576, availH / 446);
+        mapW = Math.round(576 * mapScale);
+        mapH = Math.round(446 * mapScale);
+        const leftAreaW = W - sidePanelW - 14;
+        mapX = Math.max(14, Math.round((leftAreaW - mapW) / 2));
+        mapY = ribbonH + Math.round((H - ribbonH - mapH) / 2);
+      }
+
+      const toMapX = (origX) => mapX + origX * mapScale;
+      const toMapY = (origY) => mapY + (origY - 54) * mapScale;
+
+      // Rich Eucalyptus Valley backdrop behind the framed landscape workspace
+      ctx.fillStyle = '#15331e';
+      ctx.fillRect(0, 0, W, H);
+
+      // 1. BRIGHT, VIBRANT RURAL AUSTRALIAN BUSH MAP (`assets/story/world1_map.jpg`) — 100% UNSTRETCHED!
       const mapImg = this.game.assets.get('storyMapBg');
-      const westImg = mapOffX > 0 ? this.game.assets.get('storyMapBgWest') : null;
-      const eastImg = mapOffX > 0 ? this.game.assets.get('storyMapBgEast') : null;
 
       ctx.save();
-      ctx.beginPath();
-      ctx.rect(0, mapTop, W, mapH);
-      ctx.clip();
-
-      if (mapOffX > 0) {
-        // Draw West Panoramic Wing (sunlit Gumtree Coast & windmill hills) cleanly anchored to left edge of center map!
-        const wingW = baseMapW; // exact 576x446 matching aspect ratio of world1_map.jpg -> ZERO stretching!
-        if (westImg) {
-          ctx.drawImage(westImg, mapOffX - wingW, mapTop, wingW, mapH);
-        } else {
-          const wGrad = ctx.createLinearGradient(0, mapTop, mapOffX, mapTop + mapH);
-          wGrad.addColorStop(0, '#69c6f7');
-          wGrad.addColorStop(0.22, '#7cd638');
-          wGrad.addColorStop(1, '#58a62a');
-          ctx.fillStyle = wGrad;
-          ctx.fillRect(0, mapTop, mapOffX + 4, mapH);
-        }
-
-        // Draw East Panoramic Wing (Outback terracotta mesas & turquoise billabong oasis) anchored to right edge!
-        if (eastImg) {
-          ctx.drawImage(eastImg, mapOffX + baseMapW, mapTop, wingW, mapH);
-        } else {
-          const eGrad = ctx.createLinearGradient(mapOffX + baseMapW, mapTop, W, mapTop + mapH);
-          eGrad.addColorStop(0, '#69c6f7');
-          eGrad.addColorStop(0.22, '#e88b3a');
-          eGrad.addColorStop(1, '#c94f34');
-          ctx.fillStyle = eGrad;
-          ctx.fillRect(mapOffX + baseMapW - 4, mapTop, W - (mapOffX + baseMapW) + 8, mapH);
-        }
+      if (isWide) {
+        this._roundRectPath(ctx, mapX, mapY, mapW, mapH, 14);
+        ctx.clip();
+      } else {
+        ctx.beginPath();
+        ctx.rect(mapX, mapY, mapW, mapH);
+        ctx.clip();
       }
 
       if (mapImg) {
-        ctx.drawImage(mapImg, mapOffX, mapTop, baseMapW, mapH);
+        ctx.drawImage(mapImg, mapX, mapY, mapW, mapH);
       } else {
-        const grad = ctx.createLinearGradient(mapOffX, mapTop, mapOffX + baseMapW, mapTop + mapH);
+        const grad = ctx.createLinearGradient(mapX, mapY, mapX + mapW, mapY + mapH);
         grad.addColorStop(0, '#80c957');
         grad.addColorStop(0.5, '#d9a452');
         grad.addColorStop(1, '#c94f34');
         ctx.fillStyle = grad;
-        ctx.fillRect(mapOffX, mapTop, baseMapW, mapH);
-      }
-
-      // Soft sunlit mist feather along West/East wing seams so the 3-panel Outback panorama reads as one lush valley!
-      if (mapOffX > 0) {
-        const seamW = 28;
-        const leftSeam = ctx.createLinearGradient(mapOffX - seamW, 0, mapOffX + seamW, 0);
-        leftSeam.addColorStop(0, 'rgba(130, 214, 72, 0)');
-        leftSeam.addColorStop(0.5, 'rgba(130, 214, 72, 0.28)');
-        leftSeam.addColorStop(1, 'rgba(130, 214, 72, 0)');
-        ctx.fillStyle = leftSeam;
-        ctx.fillRect(mapOffX - seamW, mapTop + 68, seamW * 2, mapH - 68);
-
-        const rightSeam = ctx.createLinearGradient(mapOffX + baseMapW - seamW, 0, mapOffX + baseMapW + seamW, 0);
-        rightSeam.addColorStop(0, 'rgba(224, 122, 54, 0)');
-        rightSeam.addColorStop(0.5, 'rgba(224, 122, 54, 0.26)');
-        rightSeam.addColorStop(1, 'rgba(224, 122, 54, 0)');
-        ctx.fillStyle = rightSeam;
-        ctx.fillRect(mapOffX + baseMapW - seamW, mapTop + 68, seamW * 2, mapH - 68);
+        ctx.fillRect(mapX, mapY, mapW, mapH);
       }
 
       // 2. Subtle Lively Map Animations: Drifting sunlit clouds & sparkling turquoise Billabong water!
-      // Sparkling glints along the Billabong Creek (aligned cleanly to center map + mapOffX!)
       const sparklePhase = this.mapAnimTime * 4;
       for (let i = 0; i < 6; i++) {
-        const sx = mapOffX + 252 + ((i * 19) % 34);
-        const sy = 215 + i * 38;
+        const sx = toMapX(252 + ((i * 19) % 34));
+        const sy = toMapY(215 + i * 38);
         const alpha = 0.25 + 0.65 * Math.abs(Math.sin(sparklePhase + i * 1.1));
         ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
-        ctx.fillRect(sx, sy, 8, 3);
-        ctx.fillRect(sx + 2, sy - 2, 3, 7);
+        ctx.fillRect(sx, sy, Math.round(8 * mapScale), Math.round(3 * mapScale));
+        ctx.fillRect(sx + Math.round(2 * mapScale), sy - Math.round(2 * mapScale), Math.round(3 * mapScale), Math.round(7 * mapScale));
       }
 
-      // Soft bright cloud wisps drifting gently overhead across the full panoramic sky!
+      // Soft bright cloud wisps drifting gently overhead
       ctx.fillStyle = 'rgba(255, 253, 240, 0.22)';
-      const c1 = ((this.mapAnimTime * 16) % (W + 160)) - 80;
-      const c2 = ((this.mapAnimTime * 11 + 290) % (W + 180)) - 90;
-      this._roundRectPath(ctx, c1, mapTop + 22, 86, 20, 10);
+      const c1 = mapX + (((this.mapAnimTime * 16) % (mapW + 160)) - 80);
+      const c2 = mapX + (((this.mapAnimTime * 11 + 290) % (mapW + 180)) - 90);
+      this._roundRectPath(ctx, c1, mapY + Math.round(22 * mapScale), Math.round(86 * mapScale), Math.round(20 * mapScale), 10);
       ctx.fill();
-      this._roundRectPath(ctx, c2, mapTop + 135, 104, 22, 11);
+      this._roundRectPath(ctx, c2, mapY + Math.round(135 * mapScale), Math.round(104 * mapScale), Math.round(22 * mapScale), 11);
       ctx.fill();
       ctx.restore();
 
+      if (isWide) {
+        // Warm timber & gold frame around the full-height landscape map!
+        this._roundRectPath(ctx, mapX, mapY, mapW, mapH, 14);
+        ctx.strokeStyle = '#d9a441';
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+      }
+
       // 3. Bright Warm Top Map Ribbon (Eucalyptus Green + Sun Gold!)
       ctx.fillStyle = '#1f5730';
-      ctx.fillRect(0, 0, W, mapTop);
+      ctx.fillRect(0, 0, W, ribbonH);
       ctx.fillStyle = '#ffd22b';
-      ctx.fillRect(0, mapTop - 3, W, 3);
+      ctx.fillRect(0, ribbonH - 3, W, 3);
 
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.font = '12px "PressStart2P", monospace';
+      ctx.font = isWide ? '16px "PressStart2P", monospace' : '12px "PressStart2P", monospace';
       ctx.fillStyle = '#fff9df';
-      ctx.fillText('WORLD 1: EUCALYPTUS VALLEY', 14, 27);
+      ctx.fillText('WORLD 1: EUCALYPTUS VALLEY', 16, 27);
 
-      // Total Gum Stars Counter Badge (top-right, clear of desktop corner buttons or cleanly flush on phone!)
+      // Total Gum Stars Counter Badge (top-right, larger & crisp in landscape!)
       const totalStars = this._countTotalStars();
       const maxStars = this._getMaxTotalStars();
       const isPhoneUi = this.game && typeof this.game._isPhoneDevice === 'function' && this.game._isPhoneDevice();
-      const starBadgeX = isPhoneUi ? W - 104 : W - 150;
+      const starBadgeW = isWide ? 124 : 90;
+      const starBadgeH = isWide ? 34 : 30;
+      const starBadgeX = isPhoneUi ? W - starBadgeW - 14 : W - starBadgeW - 60;
       ctx.fillStyle = '#13381f';
-      this._roundRectPath(ctx, starBadgeX, 11, 90, 30, 8);
+      this._roundRectPath(ctx, starBadgeX, Math.round((ribbonH - starBadgeH) / 2) - 1, starBadgeW, starBadgeH, 8);
       ctx.fill();
       ctx.strokeStyle = '#ffd22b';
       ctx.lineWidth = 2;
       ctx.stroke();
       ctx.textAlign = 'center';
-      ctx.font = '9px "PressStart2P", monospace';
+      ctx.font = isWide ? '12px "PressStart2P", monospace' : '9px "PressStart2P", monospace';
       ctx.fillStyle = '#ffd22b';
-      ctx.fillText(`★ ${totalStars}/${maxStars}`, starBadgeX + 45, 27);
+      ctx.fillText(`★ ${totalStars}/${maxStars}`, starBadgeX + starBadgeW / 2, 27);
 
-      // 3b. In-Story CHARACTER SELECT PILL (top-left open sky of World 1 Map, 1-click swap!)
+      // 3b. In-Story CHARACTER SELECT PILL (Portrait: top-left over sky; Landscape: moved cleanly to Right Panel!)
       const chars = global.DBS.CHARACTERS || [];
       const activeCharId = this.game.assets.getCharacterId ? this.game.assets.getCharacterId() : 'classic';
-      if (chars.length > 1) {
+      if (!isWide && chars.length > 1) {
         const csX = 10;
         const csY = 58;
         const csW = 344;
@@ -2294,7 +2285,7 @@
         ctx.restore();
       }
 
-      // 4. Painted Winding Outback Trails connecting the 10 Landmarks! (Anchored to center map via mapOffX)
+      // 4. Painted Winding Outback Trails connecting the Landmarks (uniformly scaled to mapScale!)
       ctx.save();
       ctx.lineCap = 'round';
       for (let i = 0; i < this.world.paths.length; i++) {
@@ -2303,16 +2294,18 @@
         const b = this._getNode(edge.to);
         if (!this._isNodeVisibleOnMap(a) || !this._isNodeVisibleOnMap(b)) continue;
         const pathUnlocked = this._isNodeUnlocked(a) && this._isNodeUnlocked(b);
-        const ax = a.x + mapOffX;
-        const bx = b.x + mapOffX;
+        const ax = toMapX(a.x);
+        const ay = toMapY(a.y);
+        const bx = toMapX(b.x);
+        const by = toMapY(b.y);
         const mx = (ax + bx) / 2;
-        const my = (a.y + b.y) / 2 + (i % 2 === 0 ? -12 : 12);
+        const my = (ay + by) / 2 + (i % 2 === 0 ? -12 * mapScale : 12 * mapScale);
 
         // Dark warm earth border
         ctx.beginPath();
-        ctx.moveTo(ax, a.y);
-        ctx.quadraticCurveTo(mx, my, bx, b.y);
-        ctx.lineWidth = edge.secret ? 7 : 10;
+        ctx.moveTo(ax, ay);
+        ctx.quadraticCurveTo(mx, my, bx, by);
+        ctx.lineWidth = (edge.secret ? 7 : 10) * mapScale;
         ctx.setLineDash([]);
         ctx.strokeStyle = pathUnlocked
           ? edge.secret
@@ -2323,9 +2316,9 @@
 
         // Bright sunlit track fill (dimmed dashed trail for still-locked frontiers!)
         ctx.beginPath();
-        ctx.moveTo(ax, a.y);
-        ctx.quadraticCurveTo(mx, my, bx, b.y);
-        ctx.lineWidth = edge.secret ? 3.5 : 5.5;
+        ctx.moveTo(ax, ay);
+        ctx.quadraticCurveTo(mx, my, bx, by);
+        ctx.lineWidth = (edge.secret ? 3.5 : 5.5) * mapScale;
         ctx.setLineDash(!pathUnlocked ? [5, 7] : edge.secret ? [6, 6] : edge.bonus ? [9, 5] : []);
         ctx.strokeStyle = !pathUnlocked
           ? 'rgba(170, 176, 165, 0.55)'
@@ -2339,15 +2332,17 @@
       ctx.restore();
 
       // 5. Crisp Mario-Style Landmark Pins (secret levels stay completely hidden until unlocked!)
+      const pinScale = isWide ? Math.min(1.26, mapScale) : 1;
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i];
         if (!this._isNodeVisibleOnMap(n)) continue;
-        const nx = n.x + mapOffX;
+        const nx = toMapX(n.x);
+        const ny = toMapY(n.y);
         const isSel = n.id === this.selectedNodeId;
         const isUnlocked = this._isNodeUnlocked(n);
         const isPlayableNow = this._isNodePlayable(n);
         const cleared = !!this.storyProgress.cleared[n.id];
-        const r = n.type === 'boss' ? 21 : n.type === 'fortress' || n.type === 'bonus' ? 17 : 15;
+        const r = Math.round((n.type === 'boss' ? 21 : n.type === 'fortress' || n.type === 'bonus' ? 17 : 15) * pinScale);
         const pulse = 0.5 + 0.5 * Math.sin(this.mapAnimTime * 6 + i);
 
         ctx.save();
@@ -2355,7 +2350,7 @@
         // Soft shadow under pin
         ctx.fillStyle = 'rgba(20, 14, 8, 0.42)';
         ctx.beginPath();
-        ctx.ellipse(nx, n.y + r - 1, r * 0.95, 6, 0, 0, Math.PI * 2);
+        ctx.ellipse(nx, ny + r - 1, r * 0.95, 6 * pinScale, 0, 0, Math.PI * 2);
         ctx.fill();
 
         const isNonNormal = n.type !== 'standard';
@@ -2367,7 +2362,7 @@
           ctx.strokeStyle = '#ffffff';
           ctx.lineWidth = 4;
           ctx.beginPath();
-          ctx.arc(nx, n.y, r + 5 + pulse * 3, 0, Math.PI * 2);
+          ctx.arc(nx, ny, r + 5 + pulse * 3, 0, Math.PI * 2);
           ctx.stroke();
         } else if (isPlayableNow) {
           ctx.strokeStyle =
@@ -2382,18 +2377,17 @@
               : `rgba(255, 226, 74, ${0.55 + pulse * 0.45})`;
           ctx.lineWidth = 3;
           ctx.beginPath();
-          ctx.arc(nx, n.y, r + 3 + pulse * 2, 0, Math.PI * 2);
+          ctx.arc(nx, ny, r + 3 + pulse * 2, 0, Math.PI * 2);
           ctx.stroke();
         } else if (n.requiresUnlock && !isUnlocked) {
-          // Intriguing pulsing purple mystery aura for the locked `?` secret off Level 3!
           ctx.strokeStyle = `rgba(186, 120, 255, ${0.45 + pulse * 0.45})`;
           ctx.lineWidth = 2.5;
           ctx.beginPath();
-          ctx.arc(nx, n.y, r + 3 + pulse * 2.5, 0, Math.PI * 2);
+          ctx.arc(nx, ny, r + 3 + pulse * 2.5, 0, Math.PI * 2);
           ctx.stroke();
         }
 
-        // Distinct vibrant pin fill per level type (locked stages show dimmed slate + mini padlock!)
+        // Distinct vibrant pin fill per level type
         ctx.fillStyle = !isUnlocked
           ? isSpaceNode
             ? '#472087'
@@ -2416,26 +2410,26 @@
           ? '#ffd22b'
           : '#2f6e49';
         ctx.beginPath();
-        ctx.arc(nx, n.y, r, 0, Math.PI * 2);
+        ctx.arc(nx, ny, r, 0, Math.PI * 2);
         ctx.fill();
 
         // Glossy top highlight crescent
         ctx.fillStyle = isUnlocked ? 'rgba(255, 255, 255, 0.30)' : 'rgba(255, 255, 255, 0.12)';
         ctx.beginPath();
-        ctx.arc(nx - 3, n.y - 4, r * 0.55, 0, Math.PI * 2);
+        ctx.arc(nx - 3, ny - 4, r * 0.55, 0, Math.PI * 2);
         ctx.fill();
 
-        // Crisp dark rim (or gleaming Emerald cleared rim on cleared non-normal special pins!)
+        // Crisp dark rim
         ctx.strokeStyle = cleared && isNonNormal ? '#2fd65b' : '#1b1208';
         ctx.lineWidth = cleared && isNonNormal ? 3.5 : 3;
         ctx.beginPath();
-        ctx.arc(nx, n.y, r, 0, Math.PI * 2);
+        ctx.arc(nx, ny, r, 0, Math.PI * 2);
         ctx.stroke();
 
         // Tiny crisp padlock badge at top-right of locked standard/bonus stages!
         if (!isUnlocked && !n.lockedCode) {
           const lx = nx + r - 3;
-          const ly = n.y - r + 1;
+          const ly = ny - r + 1;
           ctx.strokeStyle = '#d4d9d5';
           ctx.lineWidth = 2;
           ctx.beginPath();
@@ -2451,23 +2445,25 @@
         // Tiny Gold Crown above Boss Node 1-8!
         if (n.type === 'boss') {
           ctx.fillStyle = '#ffd22b';
-          ctx.fillRect(nx - 9, n.y - r - 9, 18, 8);
-          ctx.fillRect(nx - 9, n.y - r - 13, 4, 4);
-          ctx.fillRect(nx - 2, n.y - r - 14, 4, 5);
-          ctx.fillRect(nx + 5, n.y - r - 13, 4, 4);
+          ctx.fillRect(nx - 9, ny - r - 9, 18, 8);
+          ctx.fillRect(nx - 9, ny - r - 13, 4, 4);
+          ctx.fillRect(nx - 2, ny - r - 14, 4, 5);
+          ctx.fillRect(nx + 5, ny - r - 13, 4, 4);
           ctx.strokeStyle = '#1b1208';
           ctx.lineWidth = 1.5;
-          ctx.strokeRect(nx - 9, n.y - r - 9, 18, 8);
+          ctx.strokeRect(nx - 9, ny - r - 9, 18, 8);
         }
 
-        // Tiny PLAY pill below playable nodes (color-matched to node type!)
+        // Tiny PLAY pill below playable nodes
         if (isPlayableNow && !isSel) {
+          const pillW = isWide ? 48 : 40;
+          const pillH = isWide ? 16 : 13;
           ctx.fillStyle = '#1b2919';
-          this._roundRectPath(ctx, nx - 20, n.y + r + 3, 40, 13, 4);
+          this._roundRectPath(ctx, nx - pillW / 2, ny + r + 3, pillW, pillH, 4);
           ctx.fill();
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.font = '6px "PressStart2P", monospace';
+          ctx.font = isWide ? '7.5px "PressStart2P", monospace' : '6px "PressStart2P", monospace';
           ctx.fillStyle =
             n.type === 'boss'
               ? '#ff6b6b'
@@ -2478,14 +2474,16 @@
               : n.type === 'bonus'
               ? '#ffb866'
               : '#ffd22b';
-          ctx.fillText('PLAY', nx, n.y + r + 10);
+          ctx.fillText('PLAY', nx, ny + r + 3 + pillH / 2 + 0.5);
         }
 
-        // Node Code Label (`?` when locked mystery secret, high-contrast ink per node type!)
+        // Node Code Label
         const dispCode = !isUnlocked && n.lockedCode ? n.lockedCode : n.code;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = !isUnlocked && n.lockedCode ? '12px "PressStart2P", monospace' : '8px "PressStart2P", monospace';
+        ctx.font = !isUnlocked && n.lockedCode
+          ? isWide ? '14px "PressStart2P", monospace' : '12px "PressStart2P", monospace'
+          : isWide ? '10.5px "PressStart2P", monospace' : '8px "PressStart2P", monospace';
         ctx.fillStyle =
           !isUnlocked && n.lockedCode
             ? '#ffd22b'
@@ -2498,16 +2496,17 @@
             : isPlayableNow || cleared
             ? '#181208'
             : '#ffffff';
-        ctx.fillText(dispCode, nx, n.y + 1);
+        ctx.fillText(dispCode, nx, ny + 1);
         ctx.restore();
 
-        // Clickable Hit Region (shifted cleanly by mapOffX!)
+        // Generous clickable/tappable Hit Region
+        const hitR = isWide ? 34 : 26;
         const nodeId = n.id;
         this.game.hitRegions.push({
-          x: nx - 26,
-          y: n.y - 26,
-          w: 52,
-          h: 52,
+          x: nx - hitR,
+          y: ny - hitR,
+          w: hitR * 2,
+          h: hitR * 2,
           onClick: () => {
             if (this.selectedNodeId === nodeId && isPlayableNow) {
               this._launchSelectedLevel();
@@ -2526,26 +2525,203 @@
         : this.game.assets.get('playerIdle');
       const bob = Math.abs(Math.sin(this.mapAnimTime * (isWalking ? 14 : 5))) * (isWalking ? 5 : 3);
       if (pSpr) {
+        const pw = Math.round(40 * pinScale);
+        const ph = Math.round(46 * pinScale);
         ctx.save();
-        ctx.translate(Math.round(this.walkerX + mapOffX), Math.round(this.walkerY - 26 - bob));
+        ctx.translate(Math.round(toMapX(this.walkerX)), Math.round(toMapY(this.walkerY) - 26 * pinScale - bob));
         if (isWalking && this.walkerFacing < 0) ctx.scale(-1, 1);
-        ctx.drawImage(pSpr, -20, -24, 40, 46);
+        ctx.drawImage(pSpr, -pw / 2, -ph / 2, pw, ph);
         ctx.restore();
       }
 
-      // 7. CLEAN, MINIMAL RURAL AUSTRALIA PARCHMENT MAP CARD (Bottom Plaque!)
-      ctx.fillStyle = '#1b3d24';
-      ctx.fillRect(0, mapTop + mapH, W, H - (mapTop + mapH));
-      ctx.fillStyle = '#d9a441';
-      ctx.fillRect(0, mapTop + mapH, W, 3);
+      // 7. STAGE INFO & LEVEL SELECT UI:
+      //    - Landscape (W >= 820): Dedicated Side Panel on RIGHT (Hero Picker + Stage Plaque + Big PLAY & MODES!)
+      //    - Portrait / Desktop (576x720): Classic Warm Parchment Bottom Plaque!
+      const selUnlocked = this._isNodeUnlocked(selected);
+      const selPlayable = this._isNodePlayable(selected);
+      const selCode = !selUnlocked && selected.lockedCode ? selected.lockedCode : selected.code;
+      const selName = !selUnlocked && selected.lockedName ? selected.lockedName : selected.name;
+      const nodeStars = this.storyProgress.stars[selected.id] || [false, false, false];
+      let starStr = '';
+      for (let s = 0; s < 3; s++) starStr += nodeStars[s] ? '★' : '☆';
 
-      const cardW = Math.min(W - 28, 760);
-      const cardX = Math.round((W - cardW) / 2);
+      if (isWide) {
+        const panelX = W - sidePanelW - 14;
+        const panelY = mapY;
+        const panelH = mapH;
+
+        ctx.save();
+        // Warm parchment side-panel container
+        ctx.fillStyle = '#fbf3db';
+        this._roundRectPath(ctx, panelX, panelY, sidePanelW, panelH, 16);
+        ctx.fill();
+        ctx.strokeStyle = '#6b4220';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        ctx.strokeStyle = '#d9a441';
+        ctx.lineWidth = 2;
+        this._roundRectPath(ctx, panelX + 7, panelY + 7, sidePanelW - 14, panelH - 14, 11);
+        ctx.stroke();
+
+        // A. Hero Picker Section at Top of Right Panel (big, readable, clear of map!)
+        let curY = panelY + 24;
+        if (chars.length > 1) {
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.font = '10px "PressStart2P", monospace';
+          ctx.fillStyle = '#6b4220';
+          ctx.fillText('SELECT HERO', panelX + 20, curY + 6);
+          curY += 24;
+
+          const sGap = 8;
+          const sW = Math.floor((sidePanelW - 40 - sGap * (chars.length - 1)) / chars.length);
+          const sH = 66;
+          for (let ci = 0; ci < chars.length; ci++) {
+            const ch = chars[ci];
+            const sx = panelX + 20 + ci * (sW + sGap);
+            const isUnlockedHero =
+              !this.game.assets.isCharacterUnlocked || this.game.assets.isCharacterUnlocked(ch.id);
+            const isSel = isUnlockedHero && ch.id === activeCharId;
+
+            this._roundRectPath(ctx, sx, curY, sW, sH, 9);
+            ctx.fillStyle = isSel ? '#1f5730' : isUnlockedHero ? '#e7d9b5' : '#cfc3a6';
+            ctx.fill();
+            ctx.strokeStyle = isSel ? ch.accent : isUnlockedHero ? '#a88c5d' : '#8a7c64';
+            ctx.lineWidth = isSel ? 3 : 1.5;
+            ctx.stroke();
+
+            const prevSpr = this.game.assets.getRaw ? this.game.assets.getRaw(ch.previewKey) : null;
+            if (prevSpr) {
+              ctx.save();
+              if (!isUnlockedHero) ctx.globalAlpha = 0.32;
+              ctx.drawImage(prevSpr, Math.round(sx + sW / 2 - 14), curY + 5, 28, 36);
+              ctx.restore();
+            }
+
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.font = '8.5px "PressStart2P", monospace';
+            ctx.fillStyle = isSel ? '#fff9df' : isUnlockedHero ? '#3b2914' : '#706554';
+            ctx.fillText(ch.name, sx + sW / 2, curY + 53);
+
+            const chId = ch.id;
+            this.game.hitRegions.push({
+              x: sx,
+              y: curY,
+              w: sW,
+              h: sH,
+              onClick: () => {
+                if (typeof this.game.selectCharacter === 'function') this.game.selectCharacter(chId);
+                else if (typeof this.game.assets.setCharacter === 'function') this.game.assets.setCharacter(chId);
+              }
+            });
+          }
+          curY += sH + 18;
+          ctx.fillStyle = 'rgba(217, 164, 65, 0.55)';
+          ctx.fillRect(panelX + 20, curY, sidePanelW - 40, 2);
+          curY += 22;
+        }
+
+        // B. Selected Stage Code, Bold Name & Big Gum Stars
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '14px "PressStart2P", monospace';
+        ctx.fillStyle = '#6b4220';
+        ctx.fillText(`STAGE ${selCode}`, panelX + sidePanelW / 2, curY + 8);
+        curY += 36;
+
+        // Crisp multi-line wrap for long stage names so text stays HUGE & readable!
+        ctx.font = '16px "PressStart2P", monospace';
+        ctx.fillStyle = '#1b311b';
+        const words = String(selName || '').split(' ');
+        const lines = [];
+        let line = '';
+        for (let wi = 0; wi < words.length; wi++) {
+          const test = line ? `${line} ${words[wi]}` : words[wi];
+          if (ctx.measureText(test).width > sidePanelW - 44 && line) {
+            lines.push(line);
+            line = words[wi];
+          } else {
+            line = test;
+          }
+        }
+        if (line) lines.push(line);
+        for (let li = 0; li < Math.min(2, lines.length); li++) {
+          ctx.fillText(lines[li], panelX + sidePanelW / 2, curY + li * 26);
+        }
+        curY += Math.max(1, Math.min(2, lines.length)) * 26 + 22;
+
+        // Gleaming Big Gum Stars
+        ctx.font = '28px "PressStart2P", monospace';
+        ctx.fillStyle = '#d98c00';
+        ctx.fillText(starStr, panelX + sidePanelW / 2, curY + 6);
+
+        // C. Giant Action Buttons anchored cleanly to bottom of Right Panel!
+        const btnW = sidePanelW - 40;
+        const btnX = panelX + 20;
+        const modesBtnH = 54;
+        const modesBtnY = panelY + panelH - modesBtnH - 20;
+        const playBtnH = 68;
+        const playBtnY = modesBtnY - playBtnH - 14;
+
+        if (selPlayable) {
+          this._drawRoundedButton(
+            ctx, btnX, playBtnY, btnW, playBtnH,
+            '#28a745', '#144d22', `▶ PLAY ${selCode}`, '#ffffff', 15,
+            () => this._launchSelectedLevel()
+          );
+        } else if (selected.requiresUnlock && !selUnlocked) {
+          this._drawRoundedButton(
+            ctx, btnX, playBtnY, btnW, playBtnH,
+            '#4c2c85', '#26124d', 'FIND IN 1-3', '#ffd22b', 12,
+            () => {
+              if (this._isNodeUnlocked(this._getNode('1-3'))) this._selectNode('1-3');
+              else this._launchSelectedLevel();
+            }
+          );
+        } else if (selected.unlockAfter && !selUnlocked) {
+          const prereq = this._getNode(selected.unlockAfter);
+          const pCode = (prereq && prereq.code) || selected.unlockAfter;
+          this._drawRoundedButton(
+            ctx, btnX, playBtnY, btnW, playBtnH,
+            '#4d5750', '#262e29', `CLEAR ${pCode} FIRST`, '#e3ebe5', 11.5,
+            () => {
+              if (prereq && this._isNodeUnlocked(prereq)) this._selectNode(prereq.id);
+              else this._launchSelectedLevel();
+            }
+          );
+        } else {
+          this._drawRoundedButton(
+            ctx, btnX, playBtnY, btnW, playBtnH,
+            '#d9ccb0', '#7a684b', 'GO TO 1-1', '#3d3120', 12,
+            () => this._selectNode('1-1')
+          );
+        }
+
+        this._drawRoundedButton(
+          ctx, btnX, modesBtnY, btnW, modesBtnH,
+          '#ffffff', '#6b4220', 'MAIN MENU', '#1b1208', 12.5,
+          () => this.game.returnToMenu()
+        );
+
+        ctx.restore();
+        this.game.effects.drawForeground(ctx);
+        return;
+      }
+
+      // Classic Portrait / Desktop Bottom Plaque (576x720 untouched!)
+      ctx.fillStyle = '#1b3d24';
+      ctx.fillRect(0, mapY + mapH, W, H - (mapY + mapH));
+      ctx.fillStyle = '#d9a441';
+      ctx.fillRect(0, mapY + mapH, W, 3);
+
+      const cardW = W - 28;
+      const cardX = 14;
       const cardY = 522;
       const cardH = 176;
 
       ctx.save();
-      // Warm sunlit timber frame + cream postcard background
       ctx.fillStyle = '#fbf3db';
       this._roundRectPath(ctx, cardX, cardY, cardW, cardH, 14);
       ctx.fill();
@@ -2553,17 +2729,10 @@
       ctx.lineWidth = 4;
       ctx.stroke();
 
-      // Inner gold postcard rule
       ctx.strokeStyle = '#d9a441';
       ctx.lineWidth = 2;
       this._roundRectPath(ctx, cardX + 6, cardY + 6, cardW - 12, cardH - 12, 10);
       ctx.stroke();
-
-      // Stage Code & Title (crisp dark ink — hides secret name until unlocked!)
-      const selUnlocked = this._isNodeUnlocked(selected);
-      const selPlayable = this._isNodePlayable(selected);
-      const selCode = !selUnlocked && selected.lockedCode ? selected.lockedCode : selected.code;
-      const selName = !selUnlocked && selected.lockedName ? selected.lockedName : selected.name;
 
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
@@ -2571,22 +2740,16 @@
       ctx.fillStyle = '#1d331d';
       ctx.fillText(`${selCode}  ${selName}`, cardX + 20, cardY + 46);
 
-      // 3 Gleaming Gum Star Slots (top-right of card)
-      const nodeStars = this.storyProgress.stars[selected.id] || [false, false, false];
       ctx.textAlign = 'right';
       ctx.font = '17px "PressStart2P", monospace';
-      let starStr = '';
-      for (let s = 0; s < 3; s++) starStr += nodeStars[s] ? '★' : '☆';
       ctx.fillStyle = '#d98c00';
       ctx.fillText(starStr, cardX + cardW - 20, cardY + 46);
 
-      // Clean subtle gold divider rule
       ctx.fillStyle = 'rgba(217, 164, 65, 0.45)';
       ctx.fillRect(cardX + 18, cardY + 78, cardW - 36, 2);
 
-      // Clean 2-Button Action Row: PLAY + MODES (scales cleanly across 576px and widescreen!)
       const btnY = cardY + 102;
-      const modesW = 148;
+      const modesW = 142;
       const playW = cardW - 36 - modesW - 14;
       if (selPlayable) {
         this._drawRoundedButton(

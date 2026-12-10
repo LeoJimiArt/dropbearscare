@@ -77,6 +77,7 @@
 
       if (global.DBS.PERF) global.DBS.PERF.applyBodyClass();
 
+      this._menuClickGuardUntil = 0;
       this._bindCanvasClicks();
       this._bindUiButtons();
       this._bindVisibilityLifecycle();
@@ -121,6 +122,12 @@
     init() {
       this._syncCanvasViewport();
       this._updateControllerBadge();
+      // Start the render loop immediately in STATE.LOADING so mobile NEVER shows a blank black screen on boot!
+      this.state = STATE.LOADING;
+      this._drawLoading(this.ctx, this.cfg.WIDTH, this.cfg.HEIGHT);
+      this._lastFrameTs = 0;
+      requestAnimationFrame(this._boundLoop);
+
       this.assets.loadAll().then(() => {
         this.state = STATE.INTRO;
         this.introTime = 0;
@@ -134,8 +141,6 @@
           this.audio.tryAutoplay('main');
         }
         this._syncExternalHud();
-        this._lastFrameTs = performance.now();
-        requestAnimationFrame(this._boundLoop);
       });
     }
 
@@ -190,6 +195,7 @@
           return;
         }
         if (this.controlsOpen || this.settingsOpen || this.bushShopOpen || this.rotateOverlayOpen) return;
+        if (performance.now() < (this._menuClickGuardUntil || 0)) return;
         this.audio.unlock();
         const rect = this.canvas.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
@@ -226,10 +232,14 @@
       if (ui.btnPlatJump) this.input.bindTouchButton(ui.btnPlatJump, 'jump');
       if (ui.btnPlatDuck) this.input.bindTouchButton(ui.btnPlatDuck, 'duck');
       if (ui.btnPlatDash) this.input.bindTouchButton(ui.btnPlatDash, 'dash');
-      if (ui.touchRunLeftSlide) this.input.bindTouchButton(ui.touchRunLeftSlide, 'duck');
-      if (ui.touchRunLeftDash) this.input.bindTouchButton(ui.touchRunLeftDash, 'dash');
+      // Bush Run Arrow Keys (left) + Action Buttons (right)
+      if (ui.touchRunArrowUp) this.input.bindTouchButton(ui.touchRunArrowUp, 'jump');
+      if (ui.touchRunArrowDown) this.input.bindTouchButton(ui.touchRunArrowDown, 'duck');
+      if (ui.touchRunArrowRight) this.input.bindTouchButton(ui.touchRunArrowRight, 'dash');
+      if (ui.touchRunArrowLeft) this.input.bindTouchButton(ui.touchRunArrowLeft, 'left');
       if (ui.touchRunJump) this.input.bindTouchButton(ui.touchRunJump, 'jump');
       if (ui.touchRunDash) this.input.bindTouchButton(ui.touchRunDash, 'dash');
+      if (ui.touchRunSlide) this.input.bindTouchButton(ui.touchRunSlide, 'duck');
       if (ui.touchVertDash) this.input.bindTouchButton(ui.touchVertDash, 'dash');
       if (ui.btnSummon) this.input.bindTouchButton(ui.btnSummon, 'summon');
 
@@ -540,8 +550,9 @@
         const availW = Math.max(320, (rect && rect.width > 100 ? rect.width : vw) - 8);
         const availH = Math.max(240, (rect && rect.height > 100 ? rect.height : vh) - 8);
         const aspect = availW / availH;
-        // Clamp cleanly to 576..1344 even integer width -> fills iPad & iPhone 16 Pro edge-to-edge with 1:1 pixels!
-        targetW = Math.max(576, Math.min(1344, Math.round((this.cfg.HEIGHT * aspect) / 2) * 2));
+        // Balanced widescreen width (576..1180 on phone so UI stays crisp & big; up to 1280 on tablets!)
+        const maxWideW = isPhone ? 1160 : 1280;
+        targetW = Math.max(576, Math.min(maxWideW, Math.round((this.cfg.HEIGHT * aspect) / 2) * 2));
       }
 
       const changed = this.cfg.WIDTH !== targetW || this.canvas.width !== targetW;
@@ -976,10 +987,10 @@
             ['MENUS & MAP', [['TAP DIRECTLY', 'ps-bumper']]]
           ],
           bushrun: [
-            ['JUMP / DOUBLE-JUMP', [['✕', 'ps-x']]],
-            ['SLIDE / FAST-FALL', [['○', 'ps-o']]],
-            ['DASH / AIR-DASH', [['□', 'ps-sq']]],
-            ['PAUSE / BACK', [['⏸', 'ps-bumper'], ['↩', 'ps-bumper']]]
+            ['JUMP / DOUBLE-JUMP', [['▲', 'ps-bumper'], ['✕', 'ps-x']]],
+            ['SLIDE / FAST-FALL', [['▼', 'ps-bumper'], ['○', 'ps-o']]],
+            ['DASH / AIR-DASH', [['▶', 'ps-bumper'], ['□', 'ps-sq']]],
+            ['PAUSE / BACK', [['☰', 'ps-bumper'], ['↩', 'ps-bumper']]]
           ],
           vertical: [
             ['MOVE HERO', [['JOYSTICK', 'ps-bumper'], ['DRAG', 'ps-bumper']]],
@@ -1311,6 +1322,9 @@
       }
       this.audio.playTone('start');
       this.state = STATE.MENU;
+      // Guard 280ms so the finger tap advancing from Intro NEVER leaks into a Main Menu button underneath!
+      this._menuClickGuardUntil = performance.now() + 280;
+      this.hitRegions.length = 0;
       this.audio.playMusic(this.getModeConfig().features.musicKey || 'main');
       this._syncExternalHud();
     }
@@ -1535,11 +1549,11 @@
         return;
       }
 
-      const elapsedMs = ts - this._lastFrameTs;
+      const elapsedMs = this._lastFrameTs > 0 ? ts - this._lastFrameTs : 16.67;
       const perf = global.DBS.PERF;
       // On 120Hz ProMotion PHONES (perf.cap60Hz === true), lock cleanly to 60 FPS so GPU & battery stay cool;
       // Desktops, laptops, and high-end tablets run completely unconstrained!
-      if (perf && perf.cap60Hz && elapsedMs > 0 && elapsedMs < 14.8) {
+      if (perf && perf.cap60Hz && this._lastFrameTs > 0 && elapsedMs > 0 && elapsedMs < 14.8) {
         return;
       }
 
@@ -1856,13 +1870,33 @@
     }
 
     _drawLoading(ctx, W, H) {
-      ctx.fillStyle = '#0a120b';
+      const grad = ctx.createLinearGradient(0, 0, 0, H);
+      grad.addColorStop(0, '#0e1f12');
+      grad.addColorStop(1, '#071009');
+      ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, H);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ff3d1f';
+      ctx.font = W >= 820 ? '30px "PressStart2P", monospace' : '22px "PressStart2P", monospace';
+      ctx.fillText('DROP BEAR SCARE', W / 2, H / 2 - 42);
       ctx.fillStyle = '#ffd22b';
-      ctx.font = '16px "PressStart2P", monospace';
-      ctx.fillText('ENTERING THE BUSH...', W / 2, H / 2);
+      ctx.font = W >= 820 ? '16px "PressStart2P", monospace' : '13px "PressStart2P", monospace';
+      ctx.fillText('ENTERING THE BUSH...', W / 2, H / 2 + 6);
+      const barW = Math.min(340, W - 80);
+      const barH = 14;
+      const barX = Math.round(W / 2 - barW / 2);
+      const barY = Math.round(H / 2 + 38);
+      const pct = this.assets && this.assets.totalCount > 0
+        ? Math.min(1, (this.assets.loadedCount || 0) / Math.max(1, Math.min(26, this.assets.totalCount)))
+        : 0.25;
+      ctx.fillStyle = '#142918';
+      ctx.fillRect(barX, barY, barW, barH);
+      ctx.fillStyle = '#42e66a';
+      ctx.fillRect(barX + 2, barY + 2, Math.max(12, Math.round((barW - 4) * pct)), barH - 4);
+      ctx.strokeStyle = '#ffd22b';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(barX, barY, barW, barH);
     }
 
     /**
@@ -1871,8 +1905,8 @@
     _drawIntroSplash(ctx, W, H) {
       const t = this.introTime;
 
-      // 1. Forest backdrop fading in from darkness
-      const bgAlpha = Math.min(1, t / 0.6);
+      // 1. Forest backdrop fading in smoothly from warm twilight (never pitch black!)
+      const bgAlpha = Math.min(1, 0.28 + t / 0.55);
       ctx.fillStyle = '#050806';
       ctx.fillRect(0, 0, W, H);
       this.drawStageBackground(ctx, 0, bgAlpha);
@@ -2120,15 +2154,15 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
-      // Header: Bold shaky retro title (y: 0..66)
+      const isWide = W >= 820;
+
+      // Header: Bold shaky retro title (larger & crisp in landscape!)
       const shakeX = (Math.random() - 0.5) * 2;
-      ctx.font = '26px "PressStart2P", monospace';
+      ctx.font = isWide ? '34px "PressStart2P", monospace' : '26px "PressStart2P", monospace';
       ctx.fillStyle = '#000000';
       ctx.fillText('DROP BEAR SCARE', W / 2 + shakeX + 3, 38 + 3);
       ctx.fillStyle = '#ff3d1f';
       ctx.fillText('DROP BEAR SCARE', W / 2 + shakeX, 38);
-
-      const isWide = W >= 820;
 
       // ==================== HERO: STORY MODE ====================
       const outerPad = 24;
@@ -2140,7 +2174,7 @@
       const stCardX = isWide ? outerPad : 18;
       const stCardW = isWide ? Math.round(totalW * 0.54) : W - 36;
       const stY = 72;
-      const stH = isWide ? 566 : 318; // Side-by-side 566px hero in landscape, 318px in portrait!
+      const stH = isWide ? 554 : 318; // Side-by-side 554px hero in landscape, 318px in portrait!
 
       if (storyFocused) {
         const useGlow = !global.DBS.PERF || global.DBS.PERF.useShadowGlow;
@@ -2214,16 +2248,18 @@
       // Compact Star Counter badge in top-right corner
       const totalStars = this._getTotalStoryStars();
       const maxStars = this._getMaxStoryStars();
-      this._roundRectPath(ctx, panX + panW - 88, panY + 10, 78, 22, 6);
-      ctx.fillStyle = 'rgba(10, 22, 18, 0.82)';
+      const stPillW = isWide ? 116 : 78;
+      const stPillH = isWide ? 32 : 22;
+      this._roundRectPath(ctx, panX + panW - stPillW - 10, panY + 10, stPillW, stPillH, 7);
+      ctx.fillStyle = 'rgba(10, 22, 18, 0.84)';
       ctx.fill();
       ctx.strokeStyle = '#ffd22b';
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.8;
       ctx.stroke();
       ctx.textAlign = 'center';
-      ctx.font = '8px "PressStart2P", monospace';
+      ctx.font = isWide ? '12px "PressStart2P", monospace' : '8px "PressStart2P", monospace';
       ctx.fillStyle = '#ffd22b';
-      ctx.fillText(`★ ${totalStars}/${maxStars}`, panX + panW - 49, panY + 22);
+      ctx.fillText(`★ ${totalStars}/${maxStars}`, panX + panW - stPillW / 2 - 10, panY + 10 + stPillH / 2 + 1);
       ctx.restore();
 
       this._roundRectPath(ctx, panX, panY, panW, panH, 9);
@@ -2234,8 +2270,8 @@
       // Big Golden Hero Button (`▶ STORY MODE ◀`)
       const stBtnX = stCardX + 16;
       const stBtnW = stCardW - 32;
-      const stBtnH = isWide ? 54 : 52;
-      const stBtnY = isWide ? stY + stH - stBtnH - 14 : stY + 252;
+      const stBtnH = isWide ? 60 : 52;
+      const stBtnY = isWide ? stY + stH - stBtnH - 12 : stY + 252;
 
       this._roundRectPath(ctx, stBtnX, stBtnY, stBtnW, stBtnH, 9);
       const btnGrad = ctx.createLinearGradient(stBtnX, stBtnY, stBtnX, stBtnY + stBtnH);
@@ -2270,7 +2306,7 @@
       ctx.stroke();
 
       ctx.textAlign = 'center';
-      ctx.font = '14.5px "PressStart2P", monospace';
+      ctx.font = isWide ? '18px "PressStart2P", monospace' : '14.5px "PressStart2P", monospace';
       ctx.fillStyle = '#0c1208';
       ctx.fillText(storyFocused ? '▶ STORY MODE ◀' : 'STORY MODE', stBtnX + stBtnW / 2, stBtnY + stBtnH / 2 + 1);
 
@@ -2284,7 +2320,7 @@
 
       // ==================== ARCADE MODES + LIVE DIORAMA ====================
       const tabY = isWide ? 72 : 404;
-      const tabH = isWide ? 38 : 32;
+      const tabH = isWide ? 46 : 32;
       const tabGap = 8;
       const tabW = Math.floor((cardW - tabGap * 2) / 3);
 
@@ -2305,7 +2341,7 @@
         ctx.lineWidth = isSelected ? 2 : 1.5;
         ctx.stroke();
 
-        ctx.font = '8.5px "PressStart2P", monospace';
+        ctx.font = isWide ? '11.5px "PressStart2P", monospace' : '8.5px "PressStart2P", monospace';
         ctx.fillStyle = isSelected && !storyFocused ? '#080e08' : '#cfe3d0';
         ctx.fillText(i === 1 ? 'OVERDRIVE' : m.name, tx + tabW / 2, tabY + tabH / 2 + 1);
 
@@ -2341,44 +2377,46 @@
       const modeBest = this.getBestScore(activeArcade.id);
       if (modeBest > 0) {
         const bestLabel = `BEST ${modeBest}`;
-        ctx.font = '7.5px "PressStart2P", monospace';
-        const pillW = Math.ceil(ctx.measureText(bestLabel).width) + 18;
-        this._roundRectPath(ctx, prevX + prevW - pillW - 8, prevY + 8, pillW, 20, 6);
+        ctx.font = isWide ? '11px "PressStart2P", monospace' : '7.5px "PressStart2P", monospace';
+        const pillW = Math.ceil(ctx.measureText(bestLabel).width) + (isWide ? 22 : 18);
+        const pillH = isWide ? 28 : 20;
+        this._roundRectPath(ctx, prevX + prevW - pillW - 8, prevY + 8, pillW, pillH, 6);
         ctx.fillStyle = 'rgba(8, 16, 11, 0.84)';
         ctx.fill();
         ctx.strokeStyle = 'rgba(255, 210, 43, 0.55)';
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1.4;
         ctx.stroke();
         ctx.fillStyle = activeArcade.accent;
         ctx.textAlign = 'center';
-        ctx.fillText(bestLabel, prevX + prevW - pillW / 2 - 8, prevY + 19);
+        ctx.fillText(bestLabel, prevX + prevW - pillW / 2 - 8, prevY + 8 + pillH / 2 + 1);
       }
 
       // Bush Run Home Screen Meta Pills (Multiplier & Coin Bank!)
       if (activeArcade.id === 'bushrun' && global.DBS.BushRunMeta) {
         const brMeta = global.DBS.BushRunMeta.load();
         const brMult = global.DBS.BushRunMeta.getPermanentMultiplier(brMeta);
-        const metaText = `x${brMult} MULT • ${brMeta.coinBank} C`;
-        ctx.font = '7px "PressStart2P", monospace';
-        const mPillW = Math.ceil(ctx.measureText(metaText).width) + 16;
-        this._roundRectPath(ctx, prevX + 8, prevY + 8, mPillW, 20, 6);
+        const metaText = `x${brMult} • ${brMeta.coinBank} C`;
+        ctx.font = isWide ? '11px "PressStart2P", monospace' : '7px "PressStart2P", monospace';
+        const mPillW = Math.ceil(ctx.measureText(metaText).width) + (isWide ? 20 : 16);
+        const mPillH = isWide ? 28 : 20;
+        this._roundRectPath(ctx, prevX + 8, prevY + 8, mPillW, mPillH, 6);
         ctx.fillStyle = 'rgba(8, 16, 11, 0.84)';
         ctx.fill();
         ctx.strokeStyle = '#ffd22b';
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1.4;
         ctx.stroke();
         ctx.fillStyle = '#ffd22b';
         ctx.textAlign = 'center';
-        ctx.fillText(metaText, prevX + 8 + mPillW / 2, prevY + 19);
+        ctx.fillText(metaText, prevX + 8 + mPillW / 2, prevY + 8 + mPillH / 2 + 1);
       }
 
       // Action Row: Bush Run shows [PLAY BUSH RUN] + [GEAR SHOP]; Classic & Overdrive keep single PLAY CTA!
-      const playH = 44;
+      const playH = isWide ? 54 : 44;
       const playX = cardX + 16;
       const playY = arcCardY + arcCardH - playH - 12;
 
       if (activeArcade.id === 'bushrun') {
-        const shopW = 152;
+        const shopW = isWide ? 176 : 152;
         const rowGap = 10;
         const playW = cardW - 32 - shopW - rowGap;
 
@@ -2390,9 +2428,9 @@
         ctx.stroke();
 
         ctx.textAlign = 'center';
-        ctx.font = '11px "PressStart2P", monospace';
+        ctx.font = isWide ? '13px "PressStart2P", monospace' : '11px "PressStart2P", monospace';
         ctx.fillStyle = !storyFocused ? '#080e08' : activeArcade.accent;
-        ctx.fillText(!storyFocused ? '▶ PLAY BUSH RUN ◀' : 'PLAY BUSH RUN', playX + playW / 2, playY + playH / 2 + 1);
+        ctx.fillText(!storyFocused ? '▶ BUSH RUN ◀' : 'PLAY BUSH RUN', playX + playW / 2, playY + playH / 2 + 1);
 
         // Gear Shop & Missions Button
         const shopX = playX + playW + rowGap;
@@ -2402,9 +2440,9 @@
         ctx.strokeStyle = '#ffd22b';
         ctx.lineWidth = 2;
         ctx.stroke();
-        ctx.font = '8.5px "PressStart2P", monospace';
+        ctx.font = isWide ? '11.5px "PressStart2P", monospace' : '8.5px "PressStart2P", monospace';
         ctx.fillStyle = '#ffd22b';
-        ctx.fillText('★ GEAR SHOP', shopX + shopW / 2, playY + playH / 2 + 1);
+        ctx.fillText('★ SHOP', shopX + shopW / 2, playY + playH / 2 + 1);
 
         // Hit regions: Diorama & Play button launch Bush Run; Gear Shop opens #bushShopModal!
         this.hitRegions.push({
@@ -2448,7 +2486,7 @@
         ctx.stroke();
 
         ctx.textAlign = 'center';
-        ctx.font = '12px "PressStart2P", monospace';
+        ctx.font = isWide ? '14.5px "PressStart2P", monospace' : '12px "PressStart2P", monospace';
         ctx.fillStyle = !storyFocused ? '#080e08' : activeArcade.accent;
         const arcLabel = activeArcade.id === 'overdrive' ? 'OVERDRIVE' : activeArcade.name;
         ctx.fillText(!storyFocused ? `▶ PLAY ${arcLabel} ◀` : `PLAY ${arcLabel}`, playX + playW / 2, playY + playH / 2 + 1);
@@ -2471,9 +2509,9 @@
       const footX = outerPad;
       const footW = totalW;
       const csX = footX;
-      const csY = isWide ? 650 : 658;
-      const csH = isWide ? 52 : 48;
-      const csW = isWide ? Math.round(footW * 0.68) : 374;
+      const csY = isWide ? 638 : 658;
+      const csH = isWide ? 66 : 48;
+      const csW = isWide ? Math.round(footW * 0.66) : 374;
 
       this._roundRectPath(ctx, csX, csY, csW, csH, 10);
       ctx.fillStyle = 'rgba(10, 20, 14, 0.92)';
@@ -2484,15 +2522,15 @@
 
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.font = '6.5px "PressStart2P", monospace';
+      ctx.font = isWide ? '10px "PressStart2P", monospace' : '6.5px "PressStart2P", monospace';
       ctx.fillStyle = '#9ec4a2';
-      ctx.fillText('HERO', csX + 8, csY + csH / 2 + 1);
+      ctx.fillText('HERO', csX + (isWide ? 14 : 8), csY + csH / 2 + 1);
 
-      const slotStartX = csX + 44;
-      const slotGap = 5;
-      const slotW = Math.floor((csW - 50 - slotGap * Math.max(0, chars.length - 1)) / Math.max(1, chars.length));
-      const slotH = 36;
-      const slotY = csY + 6;
+      const slotStartX = csX + (isWide ? 74 : 44);
+      const slotGap = isWide ? 8 : 5;
+      const slotW = Math.floor((csW - (isWide ? 84 : 50) - slotGap * Math.max(0, chars.length - 1)) / Math.max(1, chars.length));
+      const slotH = isWide ? 52 : 36;
+      const slotY = csY + Math.round((csH - slotH) / 2);
 
       for (let i = 0; i < chars.length; i++) {
         const ch = chars[i];
@@ -2504,7 +2542,7 @@
         ctx.fillStyle = isSel ? 'rgba(255, 210, 43, 0.20)' : isUnlockedHero ? 'rgba(22, 38, 27, 0.90)' : 'rgba(18, 22, 20, 0.86)';
         ctx.fill();
         ctx.strokeStyle = isSel ? ch.accent : isUnlockedHero ? '#2f4d36' : '#3a423d';
-        ctx.lineWidth = isSel ? 2.2 : 1.2;
+        ctx.lineWidth = isSel ? 2.4 : 1.2;
         ctx.stroke();
 
         // Live character mini-portrait
@@ -2512,19 +2550,20 @@
         if (prevSpr) {
           ctx.save();
           if (!isUnlockedHero) ctx.globalAlpha = 0.28;
-          ctx.drawImage(prevSpr, sx + 4, slotY + 2, 18, 32);
+          ctx.drawImage(prevSpr, sx + (isWide ? 8 : 4), slotY + 3, isWide ? 28 : 18, slotH - 6);
           ctx.restore();
         }
 
+        const txtX = sx + (isWide ? 42 : 25);
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.font = '6.3px "PressStart2P", monospace';
+        ctx.font = isWide ? '9.5px "PressStart2P", monospace' : '6.3px "PressStart2P", monospace';
         ctx.fillStyle = isSel ? '#ffffff' : isUnlockedHero ? '#9fb8a2' : '#6f7a73';
-        ctx.fillText(ch.name, sx + 25, slotY + 14);
+        ctx.fillText(ch.name, txtX, slotY + Math.round(slotH * 0.36));
 
-        ctx.font = '5.2px "PressStart2P", monospace';
+        ctx.font = isWide ? '8px "PressStart2P", monospace' : '5.2px "PressStart2P", monospace';
         ctx.fillStyle = isSel ? ch.accent : isUnlockedHero ? '#648269' : '#c97160';
-        ctx.fillText(isSel ? '★ ON' : isUnlockedHero ? 'PICK' : 'LOCKED', sx + 25, slotY + 27);
+        ctx.fillText(isSel ? '★ ON' : isUnlockedHero ? 'PICK' : 'LOCKED', txtX, slotY + Math.round(slotH * 0.72));
 
         const chId = ch.id;
         this.hitRegions.push({
@@ -2537,22 +2576,22 @@
       }
 
       // Compact Controls Button + Small Settings Gear Icon right next to it
-      const setBtnW = isWide ? 48 : 40;
-      const btnGap = isWide ? 8 : 6;
-      const ctrlW = footW - csW - setBtnW - btnGap - (isWide ? 10 : 6);
-      const ctrlH = isWide ? 44 : 38;
-      const ctrlX = csX + csW + (isWide ? 10 : 6);
+      const setBtnW = isWide ? 60 : 40;
+      const btnGap = isWide ? 10 : 6;
+      const ctrlW = footW - csW - setBtnW - btnGap - (isWide ? 12 : 6);
+      const ctrlH = isWide ? 56 : 38;
+      const ctrlX = csX + csW + (isWide ? 12 : 6);
       const ctrlY = csY + Math.round((csH - ctrlH) / 2);
 
       this._roundRectPath(ctx, ctrlX, ctrlY, ctrlW, ctrlH, 10);
       ctx.fillStyle = 'rgba(14, 26, 18, 0.90)';
       ctx.fill();
       ctx.strokeStyle = '#3f6642';
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.8;
       ctx.stroke();
 
       ctx.textAlign = 'center';
-      ctx.font = '6.5px "PressStart2P", monospace';
+      ctx.font = isWide ? '11.5px "PressStart2P", monospace' : '6.5px "PressStart2P", monospace';
       ctx.fillStyle = '#cce3cc';
       ctx.fillText('CONTROLS', ctrlX + ctrlW / 2, ctrlY + ctrlH / 2 + 1);
 
@@ -2569,12 +2608,12 @@
       ctx.fillStyle = 'rgba(20, 32, 22, 0.94)';
       ctx.fill();
       ctx.strokeStyle = '#6b5d24';
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.8;
       ctx.stroke();
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = '18px system-ui, sans-serif';
+      ctx.font = isWide ? '26px system-ui, sans-serif' : '18px system-ui, sans-serif';
       ctx.fillStyle = '#ffd22b';
       ctx.fillText('⚙', setX + setBtnW / 2, ctrlY + ctrlH / 2 + 1);
 
@@ -2820,13 +2859,14 @@
 
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.font = '7.5px "PressStart2P", monospace';
+      const bigRow = h >= 54;
+      ctx.font = bigRow ? '10px "PressStart2P", monospace' : '7.5px "PressStart2P", monospace';
       ctx.fillStyle = '#9ec4a2';
-      ctx.fillText('HERO', x + 10, y + h / 2 + 1);
+      ctx.fillText('HERO', x + (bigRow ? 14 : 10), y + h / 2 + 1);
 
-      const startX = x + 48;
-      const gap = 6;
-      const slotW = Math.floor((w - 56 - gap * Math.max(0, chars.length - 1)) / chars.length);
+      const startX = x + (bigRow ? 74 : 48);
+      const gap = bigRow ? 8 : 6;
+      const slotW = Math.floor((w - (bigRow ? 86 : 56) - gap * Math.max(0, chars.length - 1)) / chars.length);
       const slotH = h - 10;
       const slotY = y + 5;
 
@@ -2847,19 +2887,20 @@
         if (prevSpr) {
           ctx.save();
           if (!isUnlockedHero) ctx.globalAlpha = 0.28;
-          ctx.drawImage(prevSpr, sx + 5, slotY + 2, 18, slotH - 4);
+          ctx.drawImage(prevSpr, sx + (bigRow ? 8 : 5), slotY + 2, bigRow ? 26 : 18, slotH - 4);
           ctx.restore();
         }
 
+        const tx = sx + (bigRow ? 40 : 26);
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.font = '6.8px "PressStart2P", monospace';
+        ctx.font = bigRow ? '9.5px "PressStart2P", monospace' : '6.8px "PressStart2P", monospace';
         ctx.fillStyle = isSel ? '#ffffff' : isUnlockedHero ? '#9fb8a2' : '#6f7a73';
-        ctx.fillText(ch.name, sx + 26, slotY + slotH * 0.38);
+        ctx.fillText(ch.name, tx, slotY + slotH * 0.36);
 
-        ctx.font = '5.5px "PressStart2P", monospace';
+        ctx.font = bigRow ? '7.5px "PressStart2P", monospace' : '5.5px "PressStart2P", monospace';
         ctx.fillStyle = isSel ? ch.accent : isUnlockedHero ? '#648269' : '#c97160';
-        ctx.fillText(isSel ? '★ ON' : isUnlockedHero ? 'PICK' : 'LOCKED', sx + 26, slotY + slotH * 0.74);
+        ctx.fillText(isSel ? '★ ON' : isUnlockedHero ? 'PICK' : 'LOCKED', tx, slotY + slotH * 0.72);
 
         const chId = ch.id;
         this.hitRegions.push({
@@ -2875,52 +2916,67 @@
 
     _drawPausedOverlay(ctx, W, H) {
       const mode = this.getModeConfig();
+      const isWide = W >= 820;
+      const bw = isWide ? 380 : 270;
+      const bh = isWide ? 56 : 46;
+      const gap = isWide ? 14 : 12;
+      const bx = Math.round(W / 2 - bw / 2);
+      const startY = isWide ? 226 : 260;
+
       ctx.save();
-      ctx.fillStyle = 'rgba(5, 10, 8, 0.8)';
+      ctx.fillStyle = 'rgba(5, 10, 8, 0.82)';
       ctx.fillRect(0, 0, W, H);
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = '32px "PressStart2P", monospace';
+      ctx.font = isWide ? '38px "PressStart2P", monospace' : '32px "PressStart2P", monospace';
       ctx.fillStyle = '#ffd22b';
-      ctx.fillText('PAUSED', W / 2, 206);
+      ctx.fillText('PAUSED', W / 2, isWide ? 168 : 206);
 
-      this._drawMenuButton(ctx, W / 2 - 135, 260, 270, 46, '#42e66a', 'RESUME', () => {
+      this._drawMenuButton(ctx, bx, startY, bw, bh, '#42e66a', 'RESUME', () => {
         this._togglePause();
       });
 
-      this._drawMenuButton(ctx, W / 2 - 135, 318, 214, 46, '#ffd22b', 'CONTROLS [C]', () => {
+      const gearW = isWide ? 64 : 48;
+      const row2Y = startY + bh + gap;
+      this._drawMenuButton(ctx, bx, row2Y, bw - gearW - 10, bh, '#ffd22b', isWide ? 'CONTROLS' : 'CONTROLS [C]', () => {
         this.setControlsModal(true);
       });
-      this._drawMenuButton(ctx, W / 2 + 87, 318, 48, 46, '#e0c050', '⚙', () => {
+      this._drawMenuButton(ctx, bx + bw - gearW, row2Y, gearW, bh, '#e0c050', '⚙', () => {
         this.setSettingsModal(true);
       });
 
+      const row3Y = row2Y + bh + gap;
       const isStoryStage =
         this.activeController &&
         typeof this.activeController.hasActiveStage === 'function' &&
         this.activeController.hasActiveStage();
       if (isStoryStage) {
-        this._drawMenuButton(ctx, W / 2 - 135, 376, 130, 46, '#5cd6ff', 'WORLD MAP', () => {
+        const halfW = Math.floor((bw - 12) / 2);
+        this._drawMenuButton(ctx, bx, row3Y, halfW, bh, '#5cd6ff', 'WORLD MAP', () => {
           this.returnToStoryMap();
         });
-        this._drawMenuButton(ctx, W / 2 + 5, 376, 130, 46, '#ff4b2b', 'MAIN MENU', () => {
+        this._drawMenuButton(ctx, bx + bw - halfW, row3Y, halfW, bh, '#ff4b2b', 'MAIN MENU', () => {
           this.returnToMenu();
         });
       } else {
-        this._drawMenuButton(ctx, W / 2 - 135, 376, 270, 46, '#ff4b2b', 'MAIN MENU', () => {
+        this._drawMenuButton(ctx, bx, row3Y, bw, bh, '#ff4b2b', 'MAIN MENU', () => {
           this.returnToMenu();
         });
       }
 
       // Live Character Select right inside Pause for Bush Run, Overdrive & Story Mode!
       if (mode && mode.id !== 'classic') {
-        this._drawHeroPickerRow(ctx, W / 2 - 205, 442, 410, 46);
+        const pickerW = isWide ? 520 : 410;
+        const pickerH = isWide ? 58 : 46;
+        this._drawHeroPickerRow(ctx, Math.round(W / 2 - pickerW / 2), row3Y + bh + 18, pickerW, pickerH);
       }
 
-      ctx.font = '9px "PressStart2P", monospace';
-      ctx.fillStyle = '#c2d4c2';
-      ctx.fillText('PRESS [P] / [ENTER] TO RESUME', W / 2, 520);
+      if (!isWide) {
+        ctx.font = '9px "PressStart2P", monospace';
+        ctx.fillStyle = '#c2d4c2';
+        ctx.fillText('PRESS [P] / [ENTER] TO RESUME', W / 2, 520);
+      }
       ctx.restore();
     }
 
@@ -3106,7 +3162,14 @@
       ctx.strokeStyle = '#090e09';
       ctx.lineWidth = 3;
       ctx.strokeRect(x, y, w, h);
-      ctx.font = label === '⚙' ? '20px system-ui, sans-serif' : '13px "PressStart2P", monospace';
+      ctx.font =
+        label === '⚙'
+          ? h >= 52
+            ? '24px system-ui, sans-serif'
+            : '20px system-ui, sans-serif'
+          : h >= 52
+          ? '15px "PressStart2P", monospace'
+          : '13px "PressStart2P", monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#090e09';
@@ -3185,13 +3248,16 @@
       btnMobileFullscreen: document.getElementById('btnMobileFullscreen'),
       touchJoystick: document.getElementById('touchJoystick'),
       touchJoystickKnob: document.getElementById('touchJoystickKnob'),
-      touchRunLeftSlide: document.getElementById('touchRunLeftSlide'),
-      touchRunLeftDash: document.getElementById('touchRunLeftDash'),
+      touchRunArrowUp: document.getElementById('touchRunArrowUp'),
+      touchRunArrowDown: document.getElementById('touchRunArrowDown'),
+      touchRunArrowLeft: document.getElementById('touchRunArrowLeft'),
+      touchRunArrowRight: document.getElementById('touchRunArrowRight'),
       touchAct: document.getElementById('touchAct'),
       btnPlatDuck: document.getElementById('touchPlatDuck'),
       btnPlatDash: document.getElementById('touchPlatDash'),
       btnPlatJump: document.getElementById('touchPlatJump'),
       touchRunDash: document.getElementById('touchRunDash'),
+      touchRunSlide: document.getElementById('touchRunSlide'),
       touchRunJump: document.getElementById('touchRunJump'),
       touchVertDash: document.getElementById('touchVertDash'),
       btnSummon: document.getElementById('touchSummon')
