@@ -1068,7 +1068,7 @@
 
       const meta = Meta.load();
       const mult = Meta.getPermanentMultiplier(meta);
-      if (ui.shopCoinsLabel) ui.shopCoinsLabel.textContent = `COINS: ${meta.coinBank}`;
+      if (ui.shopCoinsLabel) ui.shopCoinsLabel.textContent = `BUSH COINS: ${meta.coinBank}`;
       if (ui.shopMultLabel) ui.shopMultLabel.textContent = `MULT: x${mult}`;
 
       // Active Mission Card
@@ -1082,7 +1082,7 @@
           const rewardLine = document.createElement('div');
           rewardLine.style.color = '#ffd22b';
           rewardLine.style.marginTop = '3px';
-          rewardLine.textContent = `REWARD: +${active.reward} COINS & +1x SCORE MULT`;
+          rewardLine.textContent = `REWARD: +${active.reward} BUSH COINS & +1x SCORE MULT`;
           const prog = document.createElement('div');
           prog.className = 'shop-mission-prog';
           const fill = document.createElement('div');
@@ -1100,18 +1100,20 @@
         }
       }
 
-      // Outback Gear Upgrades List
+      // 3-Item Tiered Outback Gear Upgrades List
       const catalog = Meta.getUpgradeCatalog();
       ui.shopUpgradeList.innerHTML = '';
       for (let i = 0; i < catalog.length; i++) {
         const spec = catalog[i];
-        const curLv = (meta.upgrades && meta.upgrades[spec.id]) != null ? meta.upgrades[spec.id] : spec.baseLevel;
-        const cost = Meta.getUpgradeCost(meta, spec.id);
+        const curLv = Meta.getGearLevel(meta, spec.id);
+        const curTier = Meta.getCurrentTierSpec(meta, spec.id);
+        const nextTier = Meta.getNextTierSpec(meta, spec.id);
+        const cost = nextTier ? nextTier.cost : null;
         const isMax = cost == null;
         const canAfford = !isMax && meta.coinBank >= cost;
 
         const row = document.createElement('div');
-        row.className = 'shop-item';
+        row.className = isMax ? 'shop-item is-maxed' : 'shop-item';
 
         const left = document.createElement('div');
         left.className = 'shop-item-left';
@@ -1124,30 +1126,56 @@
         const info = document.createElement('div');
         info.className = 'shop-item-info';
 
+        const headRow = document.createElement('div');
+        headRow.className = 'shop-item-head';
+
         const nameEl = document.createElement('div');
         nameEl.className = 'shop-item-name';
         nameEl.textContent = spec.name;
 
-        const subEl = document.createElement('div');
-        subEl.className = 'shop-item-sub';
-        if (spec.id === 'startShield') {
-          subEl.textContent = curLv >= 1 ? 'OWNED • ACTIVE EVERY RUN' : spec.desc;
+        const tierBadge = document.createElement('span');
+        tierBadge.className = curLv > 0 ? 'shop-tier-badge is-owned' : 'shop-tier-badge';
+        tierBadge.textContent = isMax
+          ? 'MAX IV'
+          : curLv > 0
+          ? `TIER ${Meta.getRomanTier(curLv)}`
+          : 'TIER 0';
+        if (curLv > 0 && spec.accent) {
+          tierBadge.style.borderColor = spec.accent;
+          tierBadge.style.color = spec.accent;
+        }
+
+        headRow.appendChild(nameEl);
+        headRow.appendChild(tierBadge);
+
+        const activeEl = document.createElement('div');
+        activeEl.className = 'shop-item-sub';
+        if (curTier) {
+          activeEl.textContent = `ACTIVE (${curTier.name}): ${curTier.short}`;
         } else {
-          const dur = Meta.getPowerDuration(meta, spec.id);
-          subEl.textContent = `${spec.desc} (${dur}s)`;
+          activeEl.textContent = spec.tagline;
+        }
+
+        const nextEl = document.createElement('div');
+        nextEl.className = isMax ? 'shop-item-next is-max' : 'shop-item-next';
+        if (nextTier) {
+          nextEl.textContent = `NEXT TIER ${Meta.getRomanTier(nextTier.tier)} • ${nextTier.name}: ${nextTier.detail}`;
+        } else {
+          nextEl.textContent = '★ ALL 4 TIERS ACTIVE IN EVERY BUSH RUN!';
         }
 
         const pips = document.createElement('div');
         pips.className = 'shop-pips';
-        const pipCount = spec.maxLevel;
-        for (let p = 1; p <= pipCount; p++) {
+        for (let p = 1; p <= spec.maxLevel; p++) {
           const pip = document.createElement('span');
           pip.className = p <= curLv ? 'shop-pip is-filled' : 'shop-pip';
+          if (p <= curLv && spec.accent) pip.style.background = spec.accent;
           pips.appendChild(pip);
         }
 
-        info.appendChild(nameEl);
-        info.appendChild(subEl);
+        info.appendChild(headRow);
+        info.appendChild(activeEl);
+        info.appendChild(nextEl);
         info.appendChild(pips);
         left.appendChild(img);
         left.appendChild(info);
@@ -1166,6 +1194,9 @@
             btn.blur();
             const res = Meta.buyUpgrade(upId);
             if (res && res.ok) {
+              if (this.activeController && typeof this.activeController.refreshMeta === 'function') {
+                this.activeController.refreshMeta();
+              }
               this.audio.playSfx('star');
               this._renderBushShop();
             }
@@ -1332,7 +1363,13 @@
         this.newBestThisRun = true;
         dirty = true;
       }
-      if (this.activeController && typeof this.activeController.coinsCollected === 'number' && this.activeController.coinsCollected > 0) {
+      // Bush Run coins are strictly isolated to Bush Run's own bank (never merged with Story / Arcade coins!)
+      if (
+        mode.id !== 'bushrun' &&
+        this.activeController &&
+        typeof this.activeController.coinsCollected === 'number' &&
+        this.activeController.coinsCollected > 0
+      ) {
         this.saveData.totalCoins = (this.saveData.totalCoins || 0) + this.activeController.coinsCollected;
         dirty = true;
       }
@@ -2902,7 +2939,7 @@
 
         ctx.font = '8px "PressStart2P", monospace';
         ctx.fillStyle = '#ffd22b';
-        ctx.fillText(`+${runCoins} COINS BANKED  •  BANK: ${brBank}  •  x${brMult} MULT`, W / 2, 362);
+        ctx.fillText(`+${runCoins} BUSH COINS  •  BANK: ${brBank} C  •  x${brMult} MULT`, W / 2, 362);
 
         this._drawHeroPickerRow(ctx, W / 2 - 205, 376, 410, 42);
 

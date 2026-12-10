@@ -53,55 +53,133 @@
 
   const BUSH_UPGRADES = [
     {
-      id: 'startShield',
-      name: 'START VEGEMITE SHIELD',
-      desc: 'Start every Bush Run shielded',
+      id: 'vegemite',
+      name: 'VEGEMITE JAR',
+      tagline: 'Defense, Shield Shockwave & Auto-Refill',
       icon: 'assets/story/citadel_vegemite_jar.png',
-      maxLevel: 1,
+      imgKey: 'pickupShield',
+      accent: '#ffd22b',
+      maxLevel: 4,
       baseLevel: 0,
-      costs: [60]
+      tiers: [
+        {
+          tier: 1,
+          cost: 50,
+          name: 'START SHIELD',
+          short: 'Start every run shielded',
+          detail: 'Begin every Bush Run with a 1-hit Vegemite Shield'
+        },
+        {
+          tier: 2,
+          cost: 115,
+          name: 'BLAST REPEL',
+          short: 'Shield break KOs nearby foes',
+          detail: 'Breaking shield fires a Golden Shockwave KO (+15 pts & coins)'
+        },
+        {
+          tier: 3,
+          cost: 210,
+          name: 'HEARTY BUSH',
+          short: '+1 Max Heart (4 Hearts)',
+          detail: 'Start with 4 Hearts total + higher Shield pickup rate'
+        },
+        {
+          tier: 4,
+          cost: 340,
+          name: 'RECHARGE JAR',
+          short: 'Auto-refills Shield every 300m',
+          detail: 'Automatically restores your Vegemite Shield every 300m unshielded'
+        }
+      ]
     },
     {
       id: 'magnet',
       name: 'BOOMERANG MAGNET',
-      desc: 'Pulls nearby Gum Coins longer',
+      tagline: 'Passive Pull, Fever Boost & Bonus Coins',
       icon: 'assets/bushrun/power_magnet.png',
+      imgKey: 'runPowerMagnet',
+      accent: '#47d8ff',
       maxLevel: 4,
-      baseLevel: 1,
-      costs: [40, 80, 140]
-    },
-    {
-      id: 'eagle',
-      name: 'GOLDEN EAGLE SOAR',
-      desc: 'Longer sky-high coin flights',
-      icon: 'assets/bushrun/power_eagle.png',
-      maxLevel: 4,
-      baseLevel: 1,
-      costs: [50, 100, 160]
+      baseLevel: 0,
+      tiers: [
+        {
+          tier: 1,
+          cost: 40,
+          name: 'PASSIVE PULL',
+          short: 'Always pulls nearby coins + 12s Magnet',
+          detail: 'Permanent 110px coin pull + Magnet pickup lasts 12s'
+        },
+        {
+          tier: 2,
+          cost: 100,
+          name: 'WIDE SWEEP',
+          short: '155px pull, 15s Magnet & 6s Fever',
+          detail: 'Wider 155px passive pull, 420px super-magnet & 6s Fever'
+        },
+        {
+          tier: 3,
+          cost: 185,
+          name: 'GOLDEN COMBO',
+          short: 'Fever/Magnet pays 2X Bush Coins',
+          detail: 'Every 3rd coin during Fever or Magnet pays +2 Bush Coins'
+        },
+        {
+          tier: 4,
+          cost: 310,
+          name: 'OUTBACK HOARD',
+          short: '195px pull + Enemy KOs drop +2C',
+          detail: '195px pull, 18s Magnet, every 2nd Fever coin 2X & KO drops +2C'
+        }
+      ]
     },
     {
       id: 'boots',
       name: 'KANGAROO BOOTS',
-      desc: 'Longer super-jump & triple-jump',
+      tagline: 'Fast Dash, Air-Dash & Permanent Triple-Jump',
       icon: 'assets/bushrun/power_boots.png',
+      imgKey: 'runPowerBoots',
+      accent: '#62ff7a',
       maxLevel: 4,
-      baseLevel: 1,
-      costs: [40, 80, 140]
-    },
-    {
-      id: 'multiplier',
-      name: '2X SCORE STAR',
-      desc: 'Longer 2x score multiplier boost',
-      icon: 'assets/bushrun/power_multiplier.png',
-      maxLevel: 4,
-      baseLevel: 1,
-      costs: [50, 100, 160]
+      baseLevel: 0,
+      tiers: [
+        {
+          tier: 1,
+          cost: 45,
+          name: 'QUICK DASH',
+          short: '25% faster Dash + longer power-ups',
+          detail: 'Faster Dash recharge, wider smash window & +2s power-ups'
+        },
+        {
+          tier: 2,
+          cost: 110,
+          name: 'SPRING STEP',
+          short: 'Higher bounce + Stomp resets Dash',
+          detail: 'Boosted jump & bounce, stomp resets Air-Dash & +4s power-ups'
+        },
+        {
+          tier: 3,
+          cost: 200,
+          name: 'TWIN AIR-DASH',
+          short: '2 Air-Dashes per jump',
+          detail: 'Unlock 2 mid-air Dashes per jump + stronger Slide speed'
+        },
+        {
+          tier: 4,
+          cost: 330,
+          name: 'ROO MASTER',
+          short: 'Permanent Triple-Jump + Max Power-Ups',
+          detail: 'Permanent Triple-Jump always active + Boots grant Quad-Jump (+6s)'
+        }
+      ]
     }
   ];
+
+  const ROMAN_TIERS = ['0', 'I', 'II', 'III', 'IV'];
 
   const BushRunMeta = {
     defaultState() {
       return {
+        schemaVersion: 2,
         coinBank: 0,
         totalCoins: 0,
         totalKos: 0,
@@ -113,11 +191,9 @@
         maxBiome: 1,
         missionIndex: 0,
         upgrades: {
-          startShield: 0,
-          magnet: 1,
-          eagle: 1,
-          boots: 1,
-          multiplier: 1
+          vegemite: 0,
+          magnet: 0,
+          boots: 0
         }
       };
     },
@@ -128,8 +204,25 @@
         if (raw) {
           const p = JSON.parse(raw);
           if (p && typeof p === 'object') {
+            const rawUp = p.upgrades || {};
+            let upgrades;
+            if ((Number(p.schemaVersion) || 1) >= 2) {
+              upgrades = {
+                vegemite: Math.max(0, Math.min(4, Number(rawUp.vegemite) || 0)),
+                magnet: Math.max(0, Math.min(4, Number(rawUp.magnet) || 0)),
+                boots: Math.max(0, Math.min(4, Number(rawUp.boots) || 0))
+              };
+            } else {
+              // Clean one-time migration from legacy 5-item v1 shop -> 3-item tiered v2 shop!
+              upgrades = {
+                vegemite: (Number(rawUp.startShield) || 0) >= 1 ? 1 : 0,
+                magnet: Math.max(0, Math.min(4, (Number(rawUp.magnet) || 1) - 1)),
+                boots: Math.max(0, Math.min(4, (Number(rawUp.boots) || 1) - 1))
+              };
+            }
             return {
               ...def,
+              schemaVersion: 2,
               coinBank: Math.max(0, Number(p.coinBank) || 0),
               totalCoins: Math.max(0, Number(p.totalCoins) || 0),
               totalKos: Math.max(0, Number(p.totalKos) || 0),
@@ -140,7 +233,7 @@
               bestMeters: Math.max(0, Number(p.bestMeters) || 0),
               maxBiome: Math.max(1, Number(p.maxBiome) || 1),
               missionIndex: Math.max(0, Math.min(BUSH_MISSIONS.length, Number(p.missionIndex) || 0)),
-              upgrades: { ...def.upgrades, ...(p.upgrades || {}) }
+              upgrades
             };
           }
         }
@@ -149,7 +242,8 @@
     },
     save(meta) {
       try {
-        localStorage.setItem(BUSH_META_STORAGE_KEY, JSON.stringify(meta));
+        const clean = { ...meta, schemaVersion: 2 };
+        localStorage.setItem(BUSH_META_STORAGE_KEY, JSON.stringify(clean));
       } catch (e) {}
     },
     reset() {
@@ -157,6 +251,13 @@
         localStorage.removeItem(BUSH_META_STORAGE_KEY);
       } catch (e) {}
       return this.defaultState();
+    },
+    getRomanTier(lv) {
+      return ROMAN_TIERS[Math.max(0, Math.min(4, lv || 0))] || '0';
+    },
+    getGearLevel(meta, id) {
+      const m = meta || this.load();
+      return Math.max(0, Math.min(4, Number((m.upgrades && m.upgrades[id]) || 0)));
     },
     getPermanentMultiplier(meta) {
       const m = meta || this.load();
@@ -176,31 +277,48 @@
     getUpgradeCatalog() {
       return BUSH_UPGRADES;
     },
-    getUpgradeCost(meta, id) {
+    getNextTierSpec(meta, id) {
       const spec = BUSH_UPGRADES.find((u) => u.id === id);
       if (!spec) return null;
-      const curLv = (meta.upgrades && meta.upgrades[id]) != null ? meta.upgrades[id] : spec.baseLevel;
+      const curLv = this.getGearLevel(meta, id);
       if (curLv >= spec.maxLevel) return null;
-      const idx = curLv - spec.baseLevel;
-      return spec.costs[idx] != null ? spec.costs[idx] : null;
+      return spec.tiers[curLv] || null;
+    },
+    getCurrentTierSpec(meta, id) {
+      const spec = BUSH_UPGRADES.find((u) => u.id === id);
+      if (!spec) return null;
+      const curLv = this.getGearLevel(meta, id);
+      if (curLv <= 0) return null;
+      return spec.tiers[curLv - 1] || null;
+    },
+    getUpgradeCost(meta, id) {
+      const nextTier = this.getNextTierSpec(meta, id);
+      return nextTier ? nextTier.cost : null;
     },
     buyUpgrade(id) {
       const meta = this.load();
       const spec = BUSH_UPGRADES.find((u) => u.id === id);
       if (!spec) return { ok: false, meta };
-      const cost = this.getUpgradeCost(meta, id);
-      if (cost == null || meta.coinBank < cost) return { ok: false, meta };
-      meta.coinBank -= cost;
-      meta.upgrades[id] = ((meta.upgrades && meta.upgrades[id]) != null ? meta.upgrades[id] : spec.baseLevel) + 1;
+      const nextTier = this.getNextTierSpec(meta, id);
+      if (!nextTier || meta.coinBank < nextTier.cost) return { ok: false, meta };
+      meta.coinBank -= nextTier.cost;
+      meta.upgrades[id] = nextTier.tier;
       this.save(meta);
-      return { ok: true, meta, level: meta.upgrades[id] };
+      return { ok: true, meta, level: nextTier.tier, tierSpec: nextTier };
     },
     getPowerDuration(meta, kind) {
-      const up = (meta && meta.upgrades) || {};
-      if (kind === 'magnet') return 9 + ((up.magnet || 1) - 1) * 3;
-      if (kind === 'eagle') return 5.5 + ((up.eagle || 1) - 1) * 1.5;
-      if (kind === 'boots') return 10 + ((up.boots || 1) - 1) * 3;
-      if (kind === 'multiplier') return 10 + ((up.multiplier || 1) - 1) * 3;
+      const magLv = this.getGearLevel(meta, 'magnet');
+      const bootsLv = this.getGearLevel(meta, 'boots');
+      const powerBonus = bootsLv >= 4 ? 6 : bootsLv >= 2 ? 4 : bootsLv >= 1 ? 2 : 0;
+      if (kind === 'magnet') {
+        if (magLv >= 4) return 18;
+        if (magLv >= 2) return 15;
+        if (magLv >= 1) return 12;
+        return 9;
+      }
+      if (kind === 'eagle') return 5.5 + (bootsLv >= 4 ? 3.6 : bootsLv >= 2 ? 2.4 : bootsLv >= 1 ? 1.2 : 0);
+      if (kind === 'boots') return 10 + powerBonus;
+      if (kind === 'multiplier') return 10 + powerBonus;
       return 10;
     }
   };
@@ -332,11 +450,25 @@
       this.eagleCoinTimer = 0;
       this.chaser = { x: -96, targetX: -96, threatTimer: 0, lungeAnim: 0 };
       this.runCoinsBanked = false;
+      this.shockwaves = [];
+      this.shieldRechargeDist = 0;
+      this.bonusCoinCounter = 0;
+      this.magnetPullingThisFrame = false;
 
       this.scroll = { bg: 0, ground: 0, fore: 0 };
       this.stageIndex = 0;
       this.prevStageIndex = 0;
       this.stageFade = 1;
+    }
+
+    _getGearLevel(id) {
+      if (this.lockBiomeIndex != null || !this.meta) return 0;
+      return BushRunMeta.getGearLevel(this.meta, id);
+    }
+
+    refreshMeta() {
+      if (this.lockBiomeIndex != null) return;
+      this.meta = BushRunMeta.load();
     }
 
     reset() {
@@ -361,10 +493,23 @@
       this.coinsCollected = 0;
       this.koCount = 0;
       this.meta = BushRunMeta.load();
-      this.powerUps = { magnet: 0, magnetMax: 9, eagle: 0, eagleMax: 5.5, multiplier: 0, multiplierMax: 10, boots: 0, bootsMax: 10 };
+      this.powerUps = {
+        magnet: 0,
+        magnetMax: BushRunMeta.getPowerDuration(this.meta, 'magnet'),
+        eagle: 0,
+        eagleMax: BushRunMeta.getPowerDuration(this.meta, 'eagle'),
+        multiplier: 0,
+        multiplierMax: BushRunMeta.getPowerDuration(this.meta, 'multiplier'),
+        boots: 0,
+        bootsMax: BushRunMeta.getPowerDuration(this.meta, 'boots')
+      };
       this.eagleCoinTimer = 0;
       this.chaser = { x: -96, targetX: -96, threatTimer: 0, lungeAnim: 0 };
       this.runCoinsBanked = false;
+      this.shockwaves = [];
+      this.shieldRechargeDist = 0;
+      this.bonusCoinCounter = 0;
+      this.magnetPullingThisFrame = false;
 
       this.obstacles.length = 0;
       this.launchedEnemies.length = 0;
@@ -378,7 +523,10 @@
       this.debris.length = 0;
       this.scroll = { bg: 0, ground: 0, fore: 0 };
 
-      const hasStartShield = this.lockBiomeIndex == null && ((this.meta.upgrades && this.meta.upgrades.startShield) || 0) >= 1;
+      const vegLv = this._getGearLevel('vegemite');
+      const bootsLv = this._getGearLevel('boots');
+      const startLives = vegLv >= 3 ? 4 : 3;
+      const maxAirDashes = bootsLv >= 3 ? 2 : 1;
 
       this.runner = {
         x: 118,
@@ -391,22 +539,24 @@
         slideCooldown: 0,
         dropThroughTimer: 0,
         jumpsUsed: 0,
-        maxJumps: 2,
+        maxJumps: bootsLv >= 4 ? 3 : 2,
         coyoteTimer: 0,
         jumpBufferTimer: 0,
         dashTimer: 0,
         dashCooldown: 0,
         airDashUsed: false,
+        airDashesLeft: maxAirDashes,
+        maxAirDashes,
         dashMagnetTimer: 0,
         // Refined 2-stage DKC-style Launch Barrel state:
         inBarrel: null,        // Currently seated inside barrel cocking back to fire!
         barrelLoadTimer: 0,
         barrelFlightTimer: 0,  // Active parabolic cannonball flight!
         dustTimer: 0,
-        lives: 3,
-        maxLives: 3,
+        lives: startLives,
+        maxLives: startLives,
         invulnTimer: 0,
-        shieldActive: hasStartShield,
+        shieldActive: vegLv >= 1,
         shieldTimer: 0,
         scaleX: 1,
         scaleY: 1,
@@ -511,6 +661,30 @@
       this.distance += dx;
       this._addScore(dt * (this.feverTimer > 0 ? 7.0 : 5.2));
 
+      const vegLv = this._getGearLevel('vegemite');
+      const magLv = this._getGearLevel('magnet');
+      const bootsLv = this._getGearLevel('boots');
+      const maxAirDashes = bootsLv >= 3 ? 2 : 1;
+      r.maxAirDashes = maxAirDashes;
+
+      // Vegemite Jar Tier IV: Auto-refill Vegemite Shield every 300m while unshielded!
+      if (vegLv >= 4) {
+        if (!r.shieldActive) {
+          this.shieldRechargeDist += dx;
+          if (this.shieldRechargeDist >= 3600) {
+            this.shieldRechargeDist = 0;
+            r.shieldActive = true;
+            audio.playSfx('star');
+            audio.playTone('shield');
+            effects.triggerFlash('#ffd22b', 0.24);
+            effects.spawnBurst(r.x, r.y - 44, '#ffd22b', 20);
+            effects.addPopup(r.x + 14, r.y - 88, 'VEGEMITE REFILL!', '#ffd22b', 12);
+          }
+        } else {
+          this.shieldRechargeDist = 0;
+        }
+      }
+
       // Live Distance Mission Tracking!
       const updatedMeters = Math.floor(this.distance / 12);
       if (updatedMeters > (this.meta.bestMeters || 0)) {
@@ -520,11 +694,20 @@
       // Tick Outback Power-Up Timers (Magnet, Eagle Sky-Soar, 2x Multiplier, Kangaroo Boots!)
       if (this.powerUps.magnet > 0) this.powerUps.magnet = Math.max(0, this.powerUps.magnet - dt);
       if (this.powerUps.multiplier > 0) this.powerUps.multiplier = Math.max(0, this.powerUps.multiplier - dt);
+      const baseMaxJumps = bootsLv >= 4 ? 3 : 2;
       if (this.powerUps.boots > 0) {
         this.powerUps.boots = Math.max(0, this.powerUps.boots - dt);
-        r.maxJumps = 3;
+        r.maxJumps = baseMaxJumps + 1; // 3 jumps normally, 4 with Tier IV Roo Master!
       } else {
-        r.maxJumps = 2;
+        r.maxJumps = baseMaxJumps;
+      }
+
+      // Expand golden Vegemite Shockwave rings
+      for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+        const sw = this.shockwaves[i];
+        sw.r += dt * 780;
+        sw.alpha -= dt * 2.4;
+        if (sw.alpha <= 0) this.shockwaves.splice(i, 1);
       }
 
       if (this.feverTimer > 0) this.feverTimer = Math.max(0, this.feverTimer - dt);
@@ -631,6 +814,7 @@
         r.barrelFlightTimer = 0;
         r.jumpsUsed = 0;
         r.airDashUsed = false;
+        r.airDashesLeft = maxAirDashes;
         r.invulnTimer = Math.max(r.invulnTimer, 0.35);
         // Stream an undulating golden river of sky Gum Coins!
         this.eagleCoinTimer -= dt;
@@ -679,6 +863,7 @@
           r.invulnTimer = Math.max(r.invulnTimer, 0.55);
           r.jumpsUsed = r.grounded ? 0 : 1;
           r.airDashUsed = false;
+          r.airDashesLeft = maxAirDashes;
           r.scaleX = 1.15;
           r.scaleY = 0.88;
         }
@@ -686,13 +871,19 @@
         // ==================== CORE ENDLESS-RUNNER MOVEMENT KIT ====================
         // One-Button Dash [SHIFT/X] OR Double-Tap Right -> Crisp Forward Burst + Dash-KO + Coin Magnet!
         const wantsDash = input.dashPressed || input.miniDashDir !== 0;
-        if (wantsDash && r.dashCooldown <= 0 && r.dashTimer <= 0 && (r.grounded || !r.airDashUsed)) {
-          r.dashTimer = 0.20;
-          r.dashCooldown = 0.52;
-          r.dashMagnetTimer = 0.72;
+        const dashCooldownMax = bootsLv >= 1 ? 0.38 : 0.52;
+        const dashDuration = bootsLv >= 1 ? 0.25 : 0.20;
+        const canAirDash = r.airDashesLeft > 0;
+        if (wantsDash && r.dashCooldown <= 0 && r.dashTimer <= 0 && (r.grounded || canAirDash)) {
+          r.dashTimer = dashDuration;
+          r.dashCooldown = dashCooldownMax;
+          r.dashMagnetTimer = bootsLv >= 1 ? 0.88 : 0.72;
           r.ducking = false;
           r.slideAttackTimer = 0;
-          if (!r.grounded) r.airDashUsed = true;
+          if (!r.grounded) {
+            r.airDashesLeft = Math.max(0, r.airDashesLeft - 1);
+            r.airDashUsed = r.airDashesLeft <= 0;
+          }
           r.vy = Math.min(r.vy, 0);
           r.scaleX = 1.26;
           r.scaleY = 0.80;
@@ -706,7 +897,7 @@
         if (r.grounded && input.duckHeld && r.dashTimer > 0) {
           r.dashTimer = 0;
           r.ducking = true;
-          r.slideAttackTimer = 0.44;
+          r.slideAttackTimer = bootsLv >= 3 ? 0.54 : 0.44;
           r.slideCooldown = 0.34;
           audio.playSfx('dash', { rate: 1.18 });
           effects.spawnBurst(r.x - 14, r.y - 8, '#5cd6ff', 10);
@@ -724,6 +915,7 @@
           r.coyoteTimer = 0.115;
           r.jumpsUsed = 0;
           r.airDashUsed = false;
+          r.airDashesLeft = maxAirDashes;
         } else if (r.coyoteTimer > 0) {
           r.coyoteTimer = Math.max(0, r.coyoteTimer - dt);
         }
@@ -746,7 +938,7 @@
 
         const wantsDuck = !dropped && input.duckHeld && r.grounded && r.dashTimer <= 0;
         if (wantsDuck && !r.ducking && r.slideCooldown <= 0) {
-          r.slideAttackTimer = 0.42;
+          r.slideAttackTimer = bootsLv >= 3 ? 0.52 : 0.42;
           r.slideCooldown = 0.36;
           r.scaleX = 1.20;
           r.scaleY = 0.82;
@@ -759,11 +951,11 @@
           if (!r.ducking) r.slideAttackTimer = 0;
         }
 
-        // Jump, Super-Boots Jump & Double/Triple-Jump!
+        // Jump, Super-Boots Jump & Double/Triple/Quad-Jump!
         const hasBoots = this.powerUps.boots > 0;
         if (!dropped && r.jumpBufferTimer > 0) {
           if (r.coyoteTimer > 0) {
-            r.vy = hasBoots ? -860 : -745;
+            r.vy = hasBoots ? (bootsLv >= 4 ? -885 : -860) : (bootsLv >= 2 ? -780 : -745);
             r.grounded = false;
             r.onPlatform = false;
             r.ducking = false;
@@ -773,17 +965,20 @@
             r.jumpsUsed = 1;
             r.scaleX = 0.82;
             r.scaleY = 1.24;
-            audio.playSfx(hasBoots ? 'spring' : 'move', { rate: hasBoots ? 1.18 : 1.12, volume: hasBoots ? 0.55 : 0.4 });
-            effects.spawnBurst(r.x, r.y - 4, hasBoots ? '#62ff7a' : '#ffd22b', hasBoots ? 12 : 8);
+            audio.playSfx(hasBoots || bootsLv >= 2 ? 'spring' : 'move', {
+              rate: hasBoots ? 1.18 : 1.12,
+              volume: hasBoots ? 0.55 : 0.4
+            });
+            effects.spawnBurst(r.x, r.y - 4, hasBoots || bootsLv >= 4 ? '#62ff7a' : '#ffd22b', hasBoots ? 12 : 8);
           } else if (r.jumpsUsed < r.maxJumps) {
-            r.vy = hasBoots ? -740 : -665;
+            r.vy = hasBoots ? -755 : (bootsLv >= 2 ? -695 : -665);
             r.jumpBufferTimer = 0;
             r.jumpsUsed++;
             r.ducking = false;
             r.scaleX = 0.84;
             r.scaleY = 1.18;
             audio.playTone('closeCall');
-            effects.spawnBurst(r.x, r.y - 16, hasBoots ? '#ffd22b' : '#5cff6d', 12);
+            effects.spawnBurst(r.x, r.y - 16, hasBoots || r.jumpsUsed >= 3 ? '#ffd22b' : '#5cff6d', 12);
           }
         }
 
@@ -855,11 +1050,12 @@
           kind = r.lives < r.maxLives && Math.random() < 0.45 ? 'heart' : 'shield';
         } else {
           const roll = Math.random();
+          const shieldCut = vegLv >= 3 ? 0.45 : 0.38;
           if (r.lives < r.maxLives && roll < 0.22) kind = 'heart';
-          else if (!r.shieldActive && roll < 0.38) kind = 'shield';
-          else if (roll < 0.56) kind = 'magnet';
-          else if (roll < 0.72) kind = 'boots';
-          else if (roll < 0.86) kind = 'multiplier';
+          else if (!r.shieldActive && roll < shieldCut) kind = 'shield';
+          else if (roll < 0.58) kind = 'magnet';
+          else if (roll < 0.74) kind = 'boots';
+          else if (roll < 0.87) kind = 'multiplier';
           else kind = 'eagle';
         }
         this.pickups.push({
@@ -899,6 +1095,7 @@
           r.onPlatform = false;
           r.jumpsUsed = 1;
           r.airDashUsed = false;
+          r.airDashesLeft = maxAirDashes;
           r.scaleX = 0.78;
           r.scaleY = 1.26;
           sp.anim = 0.32;
@@ -949,9 +1146,11 @@
           if (r.dashTimer > 0 || r.slideAttackTimer > 0 || isCannonball || this.powerUps.eagle > 0) {
             dg.broken = true;
             this._addScore(18);
-            this.coinsCollected += 4;
-            this._recordMissionStat('totalCoins', 4);
+            const gateCoins = magLv >= 4 ? 6 : 4;
+            this.coinsCollected += gateCoins;
+            this._recordMissionStat('totalCoins', gateCoins);
             r.airDashUsed = false;
+            r.airDashesLeft = maxAirDashes;
             r.dashCooldown = 0;
             for (let k = 0; k < 10; k++) {
               this.debris.push({
@@ -972,11 +1171,16 @@
         if (dg.x + dg.w < -60) this.dashGates.splice(i, 1);
       }
 
-      // Coins (Boomerang Magnet Power-Up pulls wide 340px! Dash / Cannonball / Fever pulls 180px!)
+      // Coins (Boomerang Magnet Gear Tiers I-IV + Magnet Pickup + Dash/Fever pull!)
       const hasSuperMagnet = this.powerUps.magnet > 0;
-      const hasMagnet = hasSuperMagnet || r.dashMagnetTimer > 0 || this.feverTimer > 0 || isCannonball || this.powerUps.eagle > 0;
-      const magnetRadius = hasSuperMagnet ? 340 : 180;
-      const magnetSpeed = hasSuperMagnet ? 16 : 13;
+      const passiveRadius = magLv >= 4 ? 195 : magLv >= 2 ? 155 : magLv >= 1 ? 110 : 0;
+      const tempMagnet = r.dashMagnetTimer > 0 || this.feverTimer > 0 || isCannonball || this.powerUps.eagle > 0;
+      const superRadius = magLv >= 2 ? 420 : 340;
+      const magnetRadius = hasSuperMagnet ? superRadius : Math.max(passiveRadius, tempMagnet ? 185 : 0);
+      const magnetSpeed = hasSuperMagnet ? 17 : tempMagnet ? 13.5 : 10.5;
+      const hasMagnet = magnetRadius > 0;
+      this.magnetPullingThisFrame = false;
+
       for (let i = this.coins.length - 1; i >= 0; i--) {
         const c = this.coins[i];
         c.phase += dt * 7;
@@ -984,27 +1188,39 @@
         if (hasMagnet && !r.inBarrel) {
           const md = Math.hypot(r.x - c.x, (r.y - 42) - c.y);
           if (md < magnetRadius) {
+            this.magnetPullingThisFrame = true;
             c.x += (r.x - c.x) * Math.min(1, dt * magnetSpeed);
             c.y += ((r.y - 42) - c.y) * Math.min(1, dt * magnetSpeed);
           }
         }
-        if (!r.inBarrel && Math.hypot(c.x - r.x, c.y - (r.y - 42)) < (hasSuperMagnet ? 44 : 36)) {
-          this.coinsCollected++;
-          this._recordMissionStat('totalCoins', 1);
+        if (!r.inBarrel && Math.hypot(c.x - r.x, c.y - (r.y - 42)) < (hasSuperMagnet ? 46 : magLv >= 1 ? 40 : 36)) {
+          let coinGain = 1;
+          const feverOrMag = this.feverTimer > 0 || hasSuperMagnet;
+          if (feverOrMag && magLv >= 3) {
+            this.bonusCoinCounter++;
+            const everyN = magLv >= 4 ? 2 : 3;
+            if (this.bonusCoinCounter >= everyN) {
+              this.bonusCoinCounter = 0;
+              coinGain = 2;
+              effects.addPopup(c.x, c.y - 14, '+2C!', '#ffd22b', 9);
+            }
+          }
+          this.coinsCollected += coinGain;
+          this._recordMissionStat('totalCoins', coinGain);
           const prevCombo = this.coinCombo;
           this.coinCombo = Math.min(5, this.coinCombo + 1);
-          this.comboTimer = 2.6;
+          this.comboTimer = magLv >= 2 ? 3.1 : 2.6;
           if (this.coinCombo >= 5) {
             if (prevCombo < 5 && this.feverTimer <= 0) {
               this._recordMissionStat('totalFevers', 1);
               effects.addPopup(r.x + 12, r.y - 96, 'OUTBACK FEVER!!', '#ffd22b', 11);
             }
-            this.feverTimer = 4.2;
+            this.feverTimer = magLv >= 2 ? 6.0 : 4.2;
           }
           const pts = 2 + this.coinCombo;
           this._addScore(pts);
-          audio.playSfx('coin', { rate: 1 + this.coinCombo * 0.06 });
-          effects.spawnBurst(c.x, c.y, '#ffd22b', 6);
+          audio.playSfx('coin', { rate: 1 + this.coinCombo * 0.06 + (coinGain > 1 ? 0.14 : 0) });
+          effects.spawnBurst(c.x, c.y, coinGain > 1 ? '#fff176' : '#ffd22b', coinGain > 1 ? 10 : 6);
           this.coins.splice(i, 1);
           continue;
         }
@@ -1173,12 +1389,13 @@
             this._koObstacle(o, i, koLabel, koPts);
             continue;
           }
-          // 2. Crisp Stomp-Bounce!
+          // 2. Crisp Stomp-Bounce! (Kangaroo Boots Tier II+ boosts bounce & resets Air-Dash!)
           if (isStomp) {
-            r.vy = -700;
+            r.vy = bootsLv >= 2 ? -755 : -700;
             r.grounded = false;
             r.jumpsUsed = 1;
             r.airDashUsed = false;
+            r.airDashesLeft = maxAirDashes;
             if (o.kind === 'croc') {
               this._addScore(10);
               audio.playSfx('spring', { rate: 1.15 });
@@ -1195,9 +1412,11 @@
             this._koObstacle(o, i, 'SLIDE KO! +12', 12);
             continue;
           }
-          // 4. Take hit (respecting Vegemite Shield!)
+          // 4. Take hit (respecting Vegemite Shield & Tier II+ Shockwave!)
           this._hitRunner(o.x + o.w / 2, o.y + o.h / 2);
-          this.obstacles.splice(i, 1);
+          const idxAfter = this.obstacles.indexOf(o);
+          if (idxAfter !== -1) this.obstacles.splice(idxAfter, 1);
+          if (i > this.obstacles.length) i = this.obstacles.length;
           continue;
         }
 
@@ -1218,6 +1437,7 @@
       r.ducking = false;
       r.jumpsUsed = 1;
       r.airDashUsed = false;
+      r.airDashesLeft = r.maxAirDashes || 1;
       this._addScore(15);
       this._recordMissionStat('totalBarrels', 1);
       this.game.audio.playSfx('spring', { rate: 1.08 });
@@ -1231,11 +1451,18 @@
       this._addScore(pts);
       this.koCount++;
       this._recordMissionStat('totalKos', 1);
+      const magLv = this._getGearLevel('magnet');
+      let displayLabel = label;
+      if (magLv >= 4) {
+        this.coinsCollected += 2;
+        this._recordMissionStat('totalCoins', 2);
+        displayLabel = `${label} +2C`;
+      }
       this.game.audio.playSfx('stomp', { rate: 1.24 });
       this.game.input.vibrate(38, 0.3);
       this.game.effects.triggerShake(5, 0.12);
       this.game.effects.spawnBurst(o.x + o.w / 2, o.y + o.h / 2, '#ffd22b', 14);
-      this.game.effects.addPopup(o.x + o.w / 2, o.y - 18, label, '#5cd6ff', 11);
+      this.game.effects.addPopup(o.x + o.w / 2, o.y - 18, displayLabel, '#5cd6ff', 11);
       this.launchedEnemies.push({
         x: o.x + o.w / 2, y: o.y + o.h / 2, vx: 260, vy: -520, rot: 0, vrot: 15, timer: 0.85, kind: o.kind
       });
@@ -1249,16 +1476,49 @@
       if (r.invulnTimer > 0 || r.inBarrel || r.barrelFlightTimer > 0 || this.powerUps.eagle > 0) return;
 
       if (r.shieldActive) {
+        const vegLv = this._getGearLevel('vegemite');
         r.shieldActive = false;
         r.shieldTimer = 0;
-        r.invulnTimer = 1.25;
+        this.shieldRechargeDist = 0;
+        r.invulnTimer = vegLv >= 2 ? 1.75 : 1.25;
         if (this.chaser) this.chaser.threatTimer = 0; // Blasts pursuing Chaser back!
         audio.playTone('shieldBreak');
         this.game.input.vibrate(90, 0.55);
-        effects.triggerShake(8, 0.22);
-        effects.triggerFlash('#ffd22b', 0.32);
-        effects.spawnBurst(hx, hy, '#ffd22b', 20);
-        effects.addPopup(r.x + 14, r.y - 84, 'SHIELD REPELLED!', '#ffd22b', 12);
+        effects.triggerShake(vegLv >= 2 ? 11 : 8, 0.25);
+        effects.triggerFlash('#ffd22b', 0.34);
+        effects.spawnBurst(hx, hy, '#ffd22b', vegLv >= 2 ? 28 : 20);
+
+        if (vegLv >= 2) {
+          // Tier II+ Vegemite Jar: Golden Shockwave KOs nearby obstacles/enemies on screen!
+          this.shockwaves.push({ x: r.x, y: r.y - 42, r: 22, alpha: 0.95 });
+          let blastKos = 0;
+          for (let j = this.obstacles.length - 1; j >= 0; j--) {
+            const ob = this.obstacles[j];
+            const dist = Math.hypot((ob.x + ob.w / 2) - r.x, (ob.y + ob.h / 2) - (r.y - 42));
+            if (dist < 380) {
+              blastKos++;
+              this._addScore(15);
+              this.coinsCollected += 2;
+              this._recordMissionStat('totalCoins', 2);
+              this.koCount++;
+              this._recordMissionStat('totalKos', 1);
+              effects.spawnBurst(ob.x + ob.w / 2, ob.y + ob.h / 2, '#ffd22b', 12);
+              this.launchedEnemies.push({
+                x: ob.x + ob.w / 2, y: ob.y + ob.h / 2, vx: 340, vy: -560, rot: 0, vrot: 16, timer: 0.85, kind: ob.kind
+              });
+              this.obstacles.splice(j, 1);
+            }
+          }
+          effects.addPopup(
+            r.x + 14,
+            r.y - 88,
+            blastKos > 0 ? `SHOCKWAVE KO x${blastKos}!` : 'SHOCKWAVE REPEL!',
+            '#ffd22b',
+            12
+          );
+        } else {
+          effects.addPopup(r.x + 14, r.y - 84, 'SHIELD REPELLED!', '#ffd22b', 12);
+        }
         return;
       }
 
@@ -2031,14 +2291,45 @@
         ctx.fillRect(Math.round(r.x - 60), Math.round(r.y - 18), 32, 4);
       }
 
-      // Kangaroo Spring Boots Emerald Sparkle Arcs beneath feet!
-      if (this.powerUps.boots > 0) {
+      // Kangaroo Spring Boots Emerald Sparkle Arcs (Active Pickup OR Tier IV Permanent Triple-Jump!)
+      const bootsLv = this._getGearLevel('boots');
+      const magLv = this._getGearLevel('magnet');
+      if (this.powerUps.boots > 0 || bootsLv >= 4) {
         const bp = 0.5 + 0.5 * Math.sin(t * 14);
         ctx.save();
-        ctx.strokeStyle = '#62ff7a';
-        ctx.lineWidth = 3;
+        ctx.strokeStyle = this.powerUps.boots > 0 ? '#62ff7a' : 'rgba(98, 255, 122, 0.55)';
+        ctx.lineWidth = this.powerUps.boots > 0 ? 3 : 2;
         ctx.beginPath();
-        ctx.ellipse(r.x, r.y + 1, 22 + bp * 5, 6, 0, 0, Math.PI * 2);
+        ctx.ellipse(r.x, r.y + 1, (this.powerUps.boots > 0 ? 22 : 17) + bp * 4, 5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Subtle Cyan Magnetic Halo when Boomerang Magnet Gear is pulling coins!
+      if (magLv >= 1 && this.magnetPullingThisFrame && this.powerUps.magnet <= 0) {
+        const mp = 0.5 + 0.5 * Math.sin(t * 10);
+        ctx.save();
+        ctx.strokeStyle = `rgba(71, 216, 255, ${0.24 + mp * 0.18})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(r.x, r.y - 42, 42 + mp * 6, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Golden Vegemite Shockwave Rings (Tier II+ Shield Break!)
+      for (let i = 0; i < this.shockwaves.length; i++) {
+        const sw = this.shockwaves[i];
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 210, 43, ${Math.max(0, sw.alpha)})`;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(255, 255, 220, ${Math.max(0, sw.alpha * 0.7)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, Math.max(4, sw.r - 12), 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
@@ -2080,9 +2371,13 @@
       ctx.fillStyle = biome.accent;
       ctx.fillRect(0, 56, W, 2);
 
-      // Left: Pixel Hearts + Dash Bar + Vegemite Shield Badge!
+      // Left: Pixel Hearts (supports up to 4 with Vegemite Tier III!) + Dash Bar + Shield / Recharge!
+      const vegLv = this._getGearLevel('vegemite');
+      const magLv = this._getGearLevel('magnet');
+      const bootsLv = this._getGearLevel('boots');
+      const heartStep = r.maxLives >= 4 ? 21 : 24;
       for (let i = 0; i < r.maxLives; i++) {
-        const hx = 14 + i * 24;
+        const hx = 14 + i * heartStep;
         const hy = 10;
         ctx.fillStyle = i < r.lives ? '#ff3b3b' : 'rgba(255,255,255,0.22)';
         ctx.fillRect(hx + 2, hy, 5, 5);
@@ -2091,12 +2386,27 @@
         ctx.fillRect(hx + 3, hy + 9, 11, 4);
         ctx.fillRect(hx + 6, hy + 13, 5, 3);
       }
-      const dashReady = r.dashCooldown <= 0 && (r.grounded || !r.airDashUsed);
-      const dashPct = r.dashCooldown > 0 ? Math.max(0, 1 - r.dashCooldown / 0.52) : dashReady ? 1 : 0.25;
-      ctx.fillStyle = 'rgba(255,255,255,0.16)';
-      ctx.fillRect(14, 34, 64, 10);
-      ctx.fillStyle = dashReady ? '#5cd6ff' : '#3a718c';
-      ctx.fillRect(14, 34, Math.round(64 * dashPct), 10);
+      const dashCooldownMax = bootsLv >= 1 ? 0.38 : 0.52;
+      const maxAir = r.maxAirDashes || 1;
+      const dashReady = r.dashCooldown <= 0 && (r.grounded || r.airDashesLeft > 0);
+      const dashPct = r.dashCooldown > 0 ? Math.max(0, 1 - r.dashCooldown / dashCooldownMax) : dashReady ? 1 : 0.25;
+      if (maxAir >= 2) {
+        // Tier III+ Kangaroo Boots: Split 2-charge Air-Dash meter!
+        for (let s = 0; s < 2; s++) {
+          const sx = 14 + s * 33;
+          ctx.fillStyle = 'rgba(255,255,255,0.16)';
+          ctx.fillRect(sx, 34, 30, 10);
+          const avail = r.grounded ? dashPct : s < r.airDashesLeft ? 1 : 0;
+          ctx.fillStyle = avail >= 1 ? '#5cd6ff' : '#3a718c';
+          ctx.fillRect(sx, 34, Math.round(30 * avail), 10);
+        }
+      } else {
+        ctx.fillStyle = 'rgba(255,255,255,0.16)';
+        ctx.fillRect(14, 34, 64, 10);
+        ctx.fillStyle = dashReady ? '#5cd6ff' : '#3a718c';
+        ctx.fillRect(14, 34, Math.round(64 * dashPct), 10);
+      }
+
       if (r.shieldActive) {
         ctx.fillStyle = '#ffd22b';
         ctx.fillRect(86, 32, 54, 14);
@@ -2105,6 +2415,48 @@
         ctx.font = '6px "PressStart2P", monospace';
         ctx.fillStyle = '#1b1108';
         ctx.fillText('SHIELD', 113, 39.5);
+      } else if (vegLv >= 4) {
+        // Tier IV Vegemite Jar live auto-recharge meter (0..300m)!
+        const rPct = Math.max(0, Math.min(1, this.shieldRechargeDist / 3600));
+        ctx.fillStyle = 'rgba(255, 210, 43, 0.16)';
+        ctx.fillRect(86, 32, 62, 14);
+        ctx.fillStyle = '#ffd22b';
+        ctx.fillRect(86, 32, Math.round(62 * rPct), 14);
+        ctx.strokeStyle = 'rgba(255, 210, 43, 0.75)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(86, 32, 62, 14);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '5.5px "PressStart2P", monospace';
+        ctx.fillStyle = rPct > 0.55 ? '#1b1108' : '#ffd22b';
+        ctx.fillText(`JAR ${Math.round(rPct * 100)}%`, 117, 39.5);
+      }
+
+      // Equipped Bush Run Gear Loadout Strip (compact Tier badges right under HUD bar!)
+      const gearBadges = [
+        { lv: vegLv, imgKey: 'pickupShield', fallback: 'J', col: '#ffd22b' },
+        { lv: magLv, imgKey: 'runPowerMagnet', fallback: 'M', col: '#47d8ff' },
+        { lv: bootsLv, imgKey: 'runPowerBoots', fallback: 'B', col: '#62ff7a' }
+      ].filter((g) => g.lv > 0);
+      let gx = 12;
+      const gy = 64;
+      for (let i = 0; i < gearBadges.length; i++) {
+        const gb = gearBadges[i];
+        ctx.fillStyle = 'rgba(10, 20, 14, 0.80)';
+        ctx.fillRect(gx, gy, 44, 20);
+        ctx.strokeStyle = gb.col;
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(gx, gy, 44, 20);
+        const gImg = assets.get(gb.imgKey);
+        if (gImg) {
+          ctx.drawImage(gImg, gx + 3, gy + 2, 16, 16);
+        }
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '6.5px "PressStart2P", monospace';
+        ctx.fillStyle = gb.col;
+        ctx.fillText(BushRunMeta.getRomanTier(gb.lv), gx + 31, gy + 10.5);
+        gx += 49;
       }
 
       // Center: Score + Multiplier Pill + Biome Name & Combo!
@@ -2143,14 +2495,14 @@
       ctx.fillStyle = '#8ef5b8';
       ctx.fillText(`${Math.floor(this.distance / 12)}M`, W - 56, 40);
 
-      // Active Power-Up Countdown Pills along Left Edge (Temple Run / Subway Surfers style!)
+      // Active Power-Up Countdown Pills along Left Edge (cleanly below Equipped Gear Badges!)
       const activeList = [
         { key: 'eagle', label: 'EAGLE', imgKey: 'runPowerEagle', col: '#ffd22b' },
         { key: 'magnet', label: 'MAGNET', imgKey: 'runPowerMagnet', col: '#47d8ff' },
         { key: 'multiplier', label: '2X STAR', imgKey: 'runPowerMultiplier', col: '#ff73e6' },
         { key: 'boots', label: 'BOOTS', imgKey: 'runPowerBoots', col: '#62ff7a' }
       ];
-      let py = 68;
+      let py = gearBadges.length > 0 ? 90 : 68;
       for (let i = 0; i < activeList.length; i++) {
         const item = activeList[i];
         const rem = this.powerUps[item.key] || 0;
