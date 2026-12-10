@@ -136,6 +136,52 @@
       }
     }
 
+    /**
+     * Attempts to start music immediately on the startup splash screen.
+     * If the browser holds autoplay until first user gesture, queues the track
+     * and seamlessly starts it on the very first pointer/touch/key event!
+     */
+    tryAutoplay(key) {
+      const target = this.tracks[key];
+      if (!target) return;
+      this.currentTrackKey = key;
+      if (this.musicMuted) return;
+
+      try {
+        const AudioCtx = global.AudioContext || global.webkitAudioContext;
+        if (AudioCtx && !this.synthCtx) this.synthCtx = new AudioCtx();
+      } catch (e) {}
+
+      target.muted = false;
+      target.volume = target._baseVolume * (this._ducked ? 0.35 : 1.0);
+      const p = target.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          this.unlocked = true;
+          if (this.synthCtx && this.synthCtx.state === 'suspended') {
+            this.synthCtx.resume().catch(() => {});
+          }
+        }).catch(() => {
+          // Browser held autoplay until first interaction — unlock silently on first gesture!
+          if (!this._autoplayGestureBound) {
+            this._autoplayGestureBound = true;
+            const resumeOnce = () => {
+              window.removeEventListener('pointerdown', resumeOnce, true);
+              window.removeEventListener('keydown', resumeOnce, true);
+              window.removeEventListener('touchstart', resumeOnce, true);
+              this._autoplayGestureBound = false;
+              this.unlock();
+            };
+            window.addEventListener('pointerdown', resumeOnce, true);
+            window.addEventListener('keydown', resumeOnce, true);
+            window.addEventListener('touchstart', resumeOnce, true);
+          }
+        });
+      } else {
+        this.unlocked = true;
+      }
+    }
+
     setMusicMuted(muted) {
       this.musicMuted = !!muted;
       this._applyChannelMutes();
@@ -281,7 +327,8 @@
     }
 
     playSfx(key, opts) {
-      if (this.sfxMuted || !this.unlocked) return;
+      if (this.sfxMuted) return;
+      if (!this.unlocked && !(opts && opts.allowPreUnlock)) return;
       const pool = this.pools[key];
       if (!pool) return;
 
@@ -295,7 +342,11 @@
         audio.playbackRate = opts && opts.rate != null ? opts.rate : 1.0;
         audio.muted = this.sfxMuted;
         const p = audio.play();
-        if (p && typeof p.catch === 'function') p.catch(() => {});
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            if (!this.unlocked) this.unlocked = true;
+          }).catch(() => {});
+        }
       } catch (e) {}
     }
 

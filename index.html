@@ -267,6 +267,39 @@
       </div>
     </div>
 
+    <!-- Bush Run Outback Gear Shop & Missions Modal -->
+    <div
+      id="bushShopModal"
+      class="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="bushShopTitle"
+      aria-hidden="true"
+    >
+      <div class="modal-sheet modal-sheet-wide">
+        <div class="modal-header">
+          <h2 id="bushShopTitle">BUSH RUN GEAR &amp; MISSIONS</h2>
+          <button id="btnBushShopClose" class="drawer-btn drawer-btn-close" type="button" aria-label="Close Gear Shop">
+            ✕
+          </button>
+        </div>
+        <div class="shop-summary-bar">
+          <span id="shopCoinsLabel" class="shop-pill shop-pill-gold">COINS: 0</span>
+          <span id="shopMultLabel" class="shop-pill shop-pill-green">MULT: x1</span>
+        </div>
+        <div class="modal-body settings-body">
+          <section class="settings-card">
+            <div class="settings-card-title">ACTIVE MISSION (+1x MULT)</div>
+            <div id="shopMissionBox" class="shop-mission-box"></div>
+          </section>
+          <section class="settings-card">
+            <div class="settings-card-title">OUTBACK GEAR UPGRADES</div>
+            <div id="shopUpgradeList" class="shop-upgrade-list"></div>
+          </section>
+        </div>
+      </div>
+    </div>
+
     <!-- Classic script tags: zero CORS / zero server needed when opening index.html directly -->
     <script src="js/config.js"></script>
     <script src="js/assets.js"></script>

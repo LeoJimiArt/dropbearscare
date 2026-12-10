@@ -34,6 +34,177 @@
     return `rgb(${r}, ${g}, ${bl})`;
   }
 
+  const BUSH_META_STORAGE_KEY = 'dropbear_bushrun_v1';
+
+  const BUSH_MISSIONS = [
+    { id: 'coins_25', stat: 'totalCoins', target: 25, label: 'COLLECT 25 GUM COINS', reward: 30 },
+    { id: 'dist_250', stat: 'bestMeters', target: 250, label: 'RUN 250M IN ONE RUN', reward: 40 },
+    { id: 'ko_4', stat: 'totalKos', target: 4, label: 'STOMP OR DASH-KO 4 FOES', reward: 50 },
+    { id: 'slide_3', stat: 'totalSlides', target: 3, label: 'STYLE SLIDE 3 TIMES', reward: 50 },
+    { id: 'biome_2', stat: 'maxBiome', target: 2, label: 'REACH RED-DIRT GORGE', reward: 75 },
+    { id: 'eagle_1', stat: 'totalEagles', target: 1, label: 'RIDE GOLDEN EAGLE SOAR', reward: 75 },
+    { id: 'coins_120', stat: 'totalCoins', target: 120, label: 'COLLECT 120 TOTAL COINS', reward: 100 },
+    { id: 'barrel_2', stat: 'totalBarrels', target: 2, label: 'BLAST 2 LAUNCH BARRELS', reward: 100 },
+    { id: 'biome_3', stat: 'maxBiome', target: 3, label: 'REACH BILLABONG CROSSING', reward: 125 },
+    { id: 'fever_3', stat: 'totalFevers', target: 3, label: 'HIT x5 COIN FEVER 3 TIMES', reward: 150 },
+    { id: 'dist_1000', stat: 'bestMeters', target: 1000, label: 'RUN 1000M IN ONE RUN', reward: 200 },
+    { id: 'biome_5', stat: 'maxBiome', target: 5, label: 'REACH BLOOD-MOON CITADEL', reward: 300 }
+  ];
+
+  const BUSH_UPGRADES = [
+    {
+      id: 'startShield',
+      name: 'START VEGEMITE SHIELD',
+      desc: 'Start every Bush Run shielded',
+      icon: 'assets/story/citadel_vegemite_jar.png',
+      maxLevel: 1,
+      baseLevel: 0,
+      costs: [60]
+    },
+    {
+      id: 'magnet',
+      name: 'BOOMERANG MAGNET',
+      desc: 'Pulls nearby Gum Coins longer',
+      icon: 'assets/bushrun/power_magnet.png',
+      maxLevel: 4,
+      baseLevel: 1,
+      costs: [40, 80, 140]
+    },
+    {
+      id: 'eagle',
+      name: 'GOLDEN EAGLE SOAR',
+      desc: 'Longer sky-high coin flights',
+      icon: 'assets/bushrun/power_eagle.png',
+      maxLevel: 4,
+      baseLevel: 1,
+      costs: [50, 100, 160]
+    },
+    {
+      id: 'boots',
+      name: 'KANGAROO BOOTS',
+      desc: 'Longer super-jump & triple-jump',
+      icon: 'assets/bushrun/power_boots.png',
+      maxLevel: 4,
+      baseLevel: 1,
+      costs: [40, 80, 140]
+    },
+    {
+      id: 'multiplier',
+      name: '2X SCORE STAR',
+      desc: 'Longer 2x score multiplier boost',
+      icon: 'assets/bushrun/power_multiplier.png',
+      maxLevel: 4,
+      baseLevel: 1,
+      costs: [50, 100, 160]
+    }
+  ];
+
+  const BushRunMeta = {
+    defaultState() {
+      return {
+        coinBank: 0,
+        totalCoins: 0,
+        totalKos: 0,
+        totalSlides: 0,
+        totalBarrels: 0,
+        totalEagles: 0,
+        totalFevers: 0,
+        bestMeters: 0,
+        maxBiome: 1,
+        missionIndex: 0,
+        upgrades: {
+          startShield: 0,
+          magnet: 1,
+          eagle: 1,
+          boots: 1,
+          multiplier: 1
+        }
+      };
+    },
+    load() {
+      const def = this.defaultState();
+      try {
+        const raw = localStorage.getItem(BUSH_META_STORAGE_KEY);
+        if (raw) {
+          const p = JSON.parse(raw);
+          if (p && typeof p === 'object') {
+            return {
+              ...def,
+              coinBank: Math.max(0, Number(p.coinBank) || 0),
+              totalCoins: Math.max(0, Number(p.totalCoins) || 0),
+              totalKos: Math.max(0, Number(p.totalKos) || 0),
+              totalSlides: Math.max(0, Number(p.totalSlides) || 0),
+              totalBarrels: Math.max(0, Number(p.totalBarrels) || 0),
+              totalEagles: Math.max(0, Number(p.totalEagles) || 0),
+              totalFevers: Math.max(0, Number(p.totalFevers) || 0),
+              bestMeters: Math.max(0, Number(p.bestMeters) || 0),
+              maxBiome: Math.max(1, Number(p.maxBiome) || 1),
+              missionIndex: Math.max(0, Math.min(BUSH_MISSIONS.length, Number(p.missionIndex) || 0)),
+              upgrades: { ...def.upgrades, ...(p.upgrades || {}) }
+            };
+          }
+        }
+      } catch (e) {}
+      return def;
+    },
+    save(meta) {
+      try {
+        localStorage.setItem(BUSH_META_STORAGE_KEY, JSON.stringify(meta));
+      } catch (e) {}
+    },
+    reset() {
+      try {
+        localStorage.removeItem(BUSH_META_STORAGE_KEY);
+      } catch (e) {}
+      return this.defaultState();
+    },
+    getPermanentMultiplier(meta) {
+      const m = meta || this.load();
+      return 1 + Math.min(9, Math.max(0, m.missionIndex || 0));
+    },
+    getActiveMission(meta) {
+      const m = meta || this.load();
+      const idx = m.missionIndex || 0;
+      if (idx >= BUSH_MISSIONS.length) return null;
+      const spec = BUSH_MISSIONS[idx];
+      return {
+        ...spec,
+        index: idx,
+        current: Math.min(spec.target, Math.max(0, m[spec.stat] || 0))
+      };
+    },
+    getUpgradeCatalog() {
+      return BUSH_UPGRADES;
+    },
+    getUpgradeCost(meta, id) {
+      const spec = BUSH_UPGRADES.find((u) => u.id === id);
+      if (!spec) return null;
+      const curLv = (meta.upgrades && meta.upgrades[id]) != null ? meta.upgrades[id] : spec.baseLevel;
+      if (curLv >= spec.maxLevel) return null;
+      const idx = curLv - spec.baseLevel;
+      return spec.costs[idx] != null ? spec.costs[idx] : null;
+    },
+    buyUpgrade(id) {
+      const meta = this.load();
+      const spec = BUSH_UPGRADES.find((u) => u.id === id);
+      if (!spec) return { ok: false, meta };
+      const cost = this.getUpgradeCost(meta, id);
+      if (cost == null || meta.coinBank < cost) return { ok: false, meta };
+      meta.coinBank -= cost;
+      meta.upgrades[id] = ((meta.upgrades && meta.upgrades[id]) != null ? meta.upgrades[id] : spec.baseLevel) + 1;
+      this.save(meta);
+      return { ok: true, meta, level: meta.upgrades[id] };
+    },
+    getPowerDuration(meta, kind) {
+      const up = (meta && meta.upgrades) || {};
+      if (kind === 'magnet') return 9 + ((up.magnet || 1) - 1) * 3;
+      if (kind === 'eagle') return 5.5 + ((up.eagle || 1) - 1) * 1.5;
+      if (kind === 'boots') return 10 + ((up.boots || 1) - 1) * 3;
+      if (kind === 'multiplier') return 10 + ((up.multiplier || 1) - 1) * 3;
+      return 10;
+    }
+  };
+
   const BUSH_BIOMES = [
     {
       index: 0,
@@ -43,6 +214,7 @@
       minScore: 0,
       musicKey: 'story',
       bgKey: 'bgDay',
+      groundKey: 'runGroundMeadow',
       skyTop: '#7cc46e',
       skyBottom: '#d8f2a8',
       groundColor: '#4c7026',
@@ -59,6 +231,7 @@
       minScore: 350,
       musicKey: 'gorge',
       bgKey: 'storyBgGorge',
+      groundKey: 'runGroundGorge',
       skyTop: '#5c2448',
       skyBottom: '#f0873c',
       groundColor: '#8f4422',
@@ -75,6 +248,7 @@
       minScore: 800,
       musicKey: 'billabong',
       bgKey: 'storyBgBillabong',
+      groundKey: 'runGroundBillabong',
       skyTop: '#166375',
       skyBottom: '#6fd8d0',
       groundColor: '#2e614e',
@@ -91,6 +265,7 @@
       minScore: 1350,
       musicKey: 'hollow',
       bgKey: 'storyBgHollow',
+      groundKey: 'runGroundHollow',
       skyTop: '#0b142c',
       skyBottom: '#1c375e',
       groundColor: '#1e2c36',
@@ -107,6 +282,7 @@
       minScore: 2000,
       musicKey: 'boss',
       bgKey: 'storyBgCitadel',
+      groundKey: 'runGroundCitadel',
       skyTop: '#290608',
       skyBottom: '#8f1b14',
       groundColor: '#3a1a16',
@@ -151,6 +327,11 @@
       this.feverTimer = 0;
       this.coinsCollected = 0;
       this.koCount = 0;
+      this.meta = BushRunMeta.load();
+      this.powerUps = { magnet: 0, magnetMax: 9, eagle: 0, eagleMax: 5.5, multiplier: 0, multiplierMax: 10, boots: 0, bootsMax: 10 };
+      this.eagleCoinTimer = 0;
+      this.chaser = { x: -96, targetX: -96, threatTimer: 0, lungeAnim: 0 };
+      this.runCoinsBanked = false;
 
       this.scroll = { bg: 0, ground: 0, fore: 0 };
       this.stageIndex = 0;
@@ -168,7 +349,7 @@
       this.patternsSinceBarrel = 0;
       this.patternsSinceGate = 0;
       this.lastPatternChoice = '';
-      this.pickupTimer = 13;
+      this.pickupTimer = 10.5;
       this.nextMilestone = 100;
       this.stageIndex = this.lockBiomeIndex != null ? this.lockBiomeIndex : 0;
       this.prevStageIndex = this.stageIndex;
@@ -179,6 +360,11 @@
       this.feverTimer = 0;
       this.coinsCollected = 0;
       this.koCount = 0;
+      this.meta = BushRunMeta.load();
+      this.powerUps = { magnet: 0, magnetMax: 9, eagle: 0, eagleMax: 5.5, multiplier: 0, multiplierMax: 10, boots: 0, bootsMax: 10 };
+      this.eagleCoinTimer = 0;
+      this.chaser = { x: -96, targetX: -96, threatTimer: 0, lungeAnim: 0 };
+      this.runCoinsBanked = false;
 
       this.obstacles.length = 0;
       this.launchedEnemies.length = 0;
@@ -191,6 +377,8 @@
       this.pickups.length = 0;
       this.debris.length = 0;
       this.scroll = { bg: 0, ground: 0, fore: 0 };
+
+      const hasStartShield = this.lockBiomeIndex == null && ((this.meta.upgrades && this.meta.upgrades.startShield) || 0) >= 1;
 
       this.runner = {
         x: 118,
@@ -218,7 +406,7 @@
         lives: 3,
         maxLives: 3,
         invulnTimer: 0,
-        shieldActive: false,
+        shieldActive: hasStartShield,
         shieldTimer: 0,
         scaleX: 1,
         scaleY: 1,
@@ -227,9 +415,60 @@
 
       const startBiome = this._getBiome(this.stageIndex);
       if (this.lockBiomeIndex == null) {
+        const permMult = BushRunMeta.getPermanentMultiplier(this.meta);
         this.game.audio.playMusic(startBiome.musicKey || 'story');
-        this.game.effects.showBanner(`BIOME 1: ${startBiome.name}`, startBiome.subtitle, 2.2);
+        this.game.effects.showBanner(
+          `BIOME 1: ${startBiome.name}`,
+          permMult > 1 ? `x${permMult} SCORE MULT • ${startBiome.subtitle}` : startBiome.subtitle,
+          2.2
+        );
       }
+    }
+
+    _getEffectiveMultiplier() {
+      if (this.lockBiomeIndex != null) return 1;
+      const perm = BushRunMeta.getPermanentMultiplier(this.meta);
+      const boost = this.powerUps && this.powerUps.multiplier > 0 ? 2 : 1;
+      return perm * boost;
+    }
+
+    _addScore(basePts) {
+      this.score += basePts * this._getEffectiveMultiplier();
+    }
+
+    _recordMissionStat(statKey, deltaOrVal, isMax) {
+      if (this.lockBiomeIndex != null || !this.meta) return;
+      if (isMax) {
+        if (deltaOrVal > (this.meta[statKey] || 0)) this.meta[statKey] = deltaOrVal;
+      } else {
+        this.meta[statKey] = (this.meta[statKey] || 0) + deltaOrVal;
+      }
+      // Check if active mission just completed!
+      let m = BushRunMeta.getActiveMission(this.meta);
+      let completedAny = false;
+      while (m && m.current >= m.target) {
+        this.meta.missionIndex++;
+        this.meta.coinBank = (this.meta.coinBank || 0) + m.reward;
+        completedAny = true;
+        const newMult = BushRunMeta.getPermanentMultiplier(this.meta);
+        this.game.audio.playSfx('clear');
+        this.game.audio.playSfx('star');
+        this.game.effects.triggerFlash('#ffd22b', 0.25);
+        this.game.effects.showBanner(
+          '★ MISSION COMPLETE! ★',
+          `x${newMult} SCORE MULT • +${m.reward} BANK COINS!`,
+          2.6
+        );
+        m = BushRunMeta.getActiveMission(this.meta);
+      }
+      if (completedAny) BushRunMeta.save(this.meta);
+    }
+
+    _bankRunProgress() {
+      if (this.lockBiomeIndex != null || this.runCoinsBanked || !this.meta) return;
+      this.runCoinsBanked = true;
+      this.meta.coinBank = (this.meta.coinBank || 0) + this.coinsCollected;
+      BushRunMeta.save(this.meta);
     }
 
     _getBiome(idx) {
@@ -251,10 +490,13 @@
 
       this.animTime += dt;
 
-      // Smooth progressive speed ramp across the full 5-biome Outback journey (268 -> 465 px/s)
-      const baseSpeed = Math.min(465, 268 + this.score * 0.095);
+      // Smooth progressive speed ramp across the full 5-biome Outback journey (268 -> 470 px/s)
+      const metersNow = Math.floor(this.distance / 12);
+      const baseSpeed = Math.min(470, 268 + metersNow * 0.22);
       let targetSpeed = baseSpeed;
-      if (r.inBarrel) {
+      if (this.powerUps.eagle > 0) {
+        targetSpeed = baseSpeed + 220;
+      } else if (r.inBarrel) {
         targetSpeed = baseSpeed * 0.18; // Brief tense slow-mo beat while cocking inside barrel!
       } else if (r.barrelFlightTimer > 0) {
         targetSpeed = baseSpeed + 225;
@@ -267,7 +509,23 @@
 
       const dx = this.speed * dt;
       this.distance += dx;
-      this.score += dt * (this.feverTimer > 0 ? 7.0 : 5.2);
+      this._addScore(dt * (this.feverTimer > 0 ? 7.0 : 5.2));
+
+      // Live Distance Mission Tracking!
+      const updatedMeters = Math.floor(this.distance / 12);
+      if (updatedMeters > (this.meta.bestMeters || 0)) {
+        this._recordMissionStat('bestMeters', updatedMeters, true);
+      }
+
+      // Tick Outback Power-Up Timers (Magnet, Eagle Sky-Soar, 2x Multiplier, Kangaroo Boots!)
+      if (this.powerUps.magnet > 0) this.powerUps.magnet = Math.max(0, this.powerUps.magnet - dt);
+      if (this.powerUps.multiplier > 0) this.powerUps.multiplier = Math.max(0, this.powerUps.multiplier - dt);
+      if (this.powerUps.boots > 0) {
+        this.powerUps.boots = Math.max(0, this.powerUps.boots - dt);
+        r.maxJumps = 3;
+      } else {
+        r.maxJumps = 2;
+      }
 
       if (this.feverTimer > 0) this.feverTimer = Math.max(0, this.feverTimer - dt);
       if (this.comboTimer > 0) {
@@ -275,15 +533,31 @@
         if (this.comboTimer <= 0) this.coinCombo = 0;
       }
 
-      // 100-Point Milestones
+      // Update Relentless Chaser Drop Bear (Temple Run / Subway Surfers tension after a stumble!)
+      if (this.lockBiomeIndex == null && this.chaser) {
+        if (this.chaser.threatTimer > 0) {
+          this.chaser.threatTimer = Math.max(0, this.chaser.threatTimer - dt);
+          this.chaser.targetX = 44 + Math.sin(this.animTime * 8.5) * 6;
+          if (this.chaser.threatTimer <= 0) {
+            this._addScore(15);
+            effects.addPopup(r.x + 16, r.y - 84, 'ESCAPED CHASER! +15', '#42e66a', 10);
+          }
+        } else {
+          this.chaser.targetX = -96;
+        }
+        this.chaser.x += (this.chaser.targetX - this.chaser.x) * Math.min(1, dt * 4.2);
+      }
+
+      // 250-Point / 100-Point Milestones
       if (this.score >= this.nextMilestone) {
         audio.playTone('stageUp');
         effects.addPopup(this.cfg.WIDTH / 2, 152, `${this.nextMilestone} PTS!`, '#ffd22b', 13);
-        this.nextMilestone += 100;
+        this.nextMilestone += this.nextMilestone >= 500 ? 250 : 100;
       }
 
-      // 5-Biome Progression & Story-Mode Music Crossfade!
-      const targetStage = this.lockBiomeIndex != null ? this.lockBiomeIndex : this._computeBiomeIndex(this.score);
+      // 5-Biome Progression (distance-paced so multipliers never rush biomes!) & Story-Mode Music Crossfade!
+      const biomeScoreEquiv = Math.round(updatedMeters * 1.8);
+      const targetStage = this.lockBiomeIndex != null ? this.lockBiomeIndex : this._computeBiomeIndex(biomeScoreEquiv);
       if (targetStage !== this.stageIndex) {
         this.prevStageIndex = this.stageIndex;
         this.stageIndex = targetStage;
@@ -292,15 +566,16 @@
         audio.playSfx('star');
         if (this.lockBiomeIndex == null && nextBiome.musicKey) audio.playMusic(nextBiome.musicKey);
         effects.showBanner(`BIOME ${targetStage + 1}: ${nextBiome.name}`, nextBiome.subtitle, 2.5);
+        this._recordMissionStat('maxBiome', targetStage + 1, true);
         // Clean breather gap on biome shift!
         this.nextPatternDist = Math.max(this.nextPatternDist, this.distance + 340);
       }
       // Slow, lush ~4.5-second scenic background & terrain crossfade!
       if (this.stageFade < 1) this.stageFade = Math.min(1, this.stageFade + dt * 0.22);
 
-      // Parallax scroll
+      // Parallax scroll (ground aligned cleanly to 128px seamless tiles!)
       this.scroll.bg += dx * 0.22;
-      this.scroll.ground = (this.scroll.ground + dx) % 64;
+      this.scroll.ground = (this.scroll.ground + dx) % 128;
       this.scroll.fore = (this.scroll.fore + dx * 1.16) % 288;
 
       // Update particles / launched enemies / debris
@@ -343,8 +618,35 @@
         if (r.afterimages[i].alpha <= 0) r.afterimages.splice(i, 1);
       }
 
-      // ==================== REFINED 2-STAGE WOODEN LAUNCH BARREL ====================
-      if (r.inBarrel) {
+      // ==================== GOLDEN EAGLE SKY-SOAR (OUTBACK JETPACK POWER-UP!) ====================
+      if (this.powerUps.eagle > 0) {
+        this.powerUps.eagle = Math.max(0, this.powerUps.eagle - dt);
+        const soarY = 205 + Math.sin(this.animTime * 4.5) * 18;
+        r.y += (soarY - r.y) * Math.min(1, dt * 8);
+        r.vy = 0;
+        r.grounded = false;
+        r.onPlatform = false;
+        r.ducking = false;
+        r.inBarrel = null;
+        r.barrelFlightTimer = 0;
+        r.jumpsUsed = 0;
+        r.airDashUsed = false;
+        r.invulnTimer = Math.max(r.invulnTimer, 0.35);
+        // Stream an undulating golden river of sky Gum Coins!
+        this.eagleCoinTimer -= dt;
+        if (this.eagleCoinTimer <= 0 && this.powerUps.eagle > 0.65) {
+          this.eagleCoinTimer = 0.14;
+          const cy = 172 + Math.sin(this.animTime * 5.2) * 34;
+          this.coins.push({ x: this.cfg.WIDTH + 34, y: cy, phase: this.animTime * 3 });
+        }
+        if (this.powerUps.eagle <= 0) {
+          // Graceful safe descent with generous landing shield & obstacle clear!
+          r.invulnTimer = Math.max(r.invulnTimer, 1.35);
+          r.vy = 60;
+          this.nextPatternDist = Math.max(this.nextPatternDist, this.distance + 420);
+          effects.addPopup(r.x + 20, r.y - 44, 'SAFE LANDING!', '#ffd22b', 10);
+        }
+      } else if (r.inBarrel) {
         const br = r.inBarrel;
         r.barrelLoadTimer -= dt;
         br.recoil = Math.min(1, br.recoil + dt * 5.5);
@@ -457,10 +759,11 @@
           if (!r.ducking) r.slideAttackTimer = 0;
         }
 
-        // Jump & Double-Jump!
+        // Jump, Super-Boots Jump & Double/Triple-Jump!
+        const hasBoots = this.powerUps.boots > 0;
         if (!dropped && r.jumpBufferTimer > 0) {
           if (r.coyoteTimer > 0) {
-            r.vy = -745;
+            r.vy = hasBoots ? -860 : -745;
             r.grounded = false;
             r.onPlatform = false;
             r.ducking = false;
@@ -469,18 +772,18 @@
             r.jumpBufferTimer = 0;
             r.jumpsUsed = 1;
             r.scaleX = 0.82;
-            r.scaleY = 1.22;
-            audio.playSfx('move', { rate: 1.12 });
-            effects.spawnBurst(r.x, r.y - 4, '#ffd22b', 8);
+            r.scaleY = 1.24;
+            audio.playSfx(hasBoots ? 'spring' : 'move', { rate: hasBoots ? 1.18 : 1.12, volume: hasBoots ? 0.55 : 0.4 });
+            effects.spawnBurst(r.x, r.y - 4, hasBoots ? '#62ff7a' : '#ffd22b', hasBoots ? 12 : 8);
           } else if (r.jumpsUsed < r.maxJumps) {
-            r.vy = -665;
+            r.vy = hasBoots ? -740 : -665;
             r.jumpBufferTimer = 0;
-            r.jumpsUsed = 2;
+            r.jumpsUsed++;
             r.ducking = false;
             r.scaleX = 0.84;
             r.scaleY = 1.18;
             audio.playTone('closeCall');
-            effects.spawnBurst(r.x, r.y - 16, '#5cff6d', 12);
+            effects.spawnBurst(r.x, r.y - 16, hasBoots ? '#ffd22b' : '#5cff6d', 12);
           }
         }
 
@@ -538,19 +841,30 @@
         }
       }
 
-      // ==================== FAIR PATTERN SPAWNER & CALM PICKUP CADENCE ====================
-      if (this.distance >= this.nextPatternDist) {
+      // ==================== FAIR PATTERN SPAWNER & OUTBACK POWER-UP CADENCE ====================
+      if (this.powerUps.eagle <= 0 && this.distance >= this.nextPatternDist) {
         this._spawnFairPattern();
       }
 
-      // Persistent Vegemite Shield / Heart Pickups (clean, steady cadence)
+      // Rich Outback Power-Up Spawner (Boomerang Magnet, Eagle Sky-Soar, 2x Star, Kangaroo Boots, Shield & Hearts!)
       this.pickupTimer -= dt;
-      if (this.pickupTimer <= 0) {
-        this.pickupTimer = 14 + Math.random() * 5;
-        const kind = r.lives < r.maxLives && Math.random() < 0.45 ? 'heart' : 'shield';
+      if (this.pickupTimer <= 0 && this.powerUps.eagle <= 0) {
+        this.pickupTimer = this.lockBiomeIndex != null ? 14 + Math.random() * 5 : 9.5 + Math.random() * 4.5;
+        let kind;
+        if (this.lockBiomeIndex != null) {
+          kind = r.lives < r.maxLives && Math.random() < 0.45 ? 'heart' : 'shield';
+        } else {
+          const roll = Math.random();
+          if (r.lives < r.maxLives && roll < 0.22) kind = 'heart';
+          else if (!r.shieldActive && roll < 0.38) kind = 'shield';
+          else if (roll < 0.56) kind = 'magnet';
+          else if (roll < 0.72) kind = 'boots';
+          else if (roll < 0.86) kind = 'multiplier';
+          else kind = 'eagle';
+        }
         this.pickups.push({
           x: this.cfg.WIDTH + 54,
-          y: this.groundY - (Math.random() < 0.55 ? 62 : 142),
+          y: this.groundY - (Math.random() < 0.55 ? 64 : 148),
           kind,
           phase: Math.random() * 6
         });
@@ -632,10 +946,11 @@
         const dg = this.dashGates[i];
         dg.x -= dx;
         if (!dg.broken && !r.inBarrel && this._overlaps(rBox, dg, 6)) {
-          if (r.dashTimer > 0 || r.slideAttackTimer > 0 || isCannonball) {
+          if (r.dashTimer > 0 || r.slideAttackTimer > 0 || isCannonball || this.powerUps.eagle > 0) {
             dg.broken = true;
-            this.score += 18;
+            this._addScore(18);
             this.coinsCollected += 4;
+            this._recordMissionStat('totalCoins', 4);
             r.airDashUsed = false;
             r.dashCooldown = 0;
             for (let k = 0; k < 10; k++) {
@@ -657,26 +972,37 @@
         if (dg.x + dg.w < -60) this.dashGates.splice(i, 1);
       }
 
-      // Coins (with subtle Dash / Cannonball / Fever Coin Magnet!)
-      const hasMagnet = r.dashMagnetTimer > 0 || this.feverTimer > 0 || isCannonball;
+      // Coins (Boomerang Magnet Power-Up pulls wide 340px! Dash / Cannonball / Fever pulls 180px!)
+      const hasSuperMagnet = this.powerUps.magnet > 0;
+      const hasMagnet = hasSuperMagnet || r.dashMagnetTimer > 0 || this.feverTimer > 0 || isCannonball || this.powerUps.eagle > 0;
+      const magnetRadius = hasSuperMagnet ? 340 : 180;
+      const magnetSpeed = hasSuperMagnet ? 16 : 13;
       for (let i = this.coins.length - 1; i >= 0; i--) {
         const c = this.coins[i];
         c.phase += dt * 7;
         c.x -= dx;
         if (hasMagnet && !r.inBarrel) {
           const md = Math.hypot(r.x - c.x, (r.y - 42) - c.y);
-          if (md < 175) {
-            c.x += (r.x - c.x) * Math.min(1, dt * 13);
-            c.y += ((r.y - 42) - c.y) * Math.min(1, dt * 13);
+          if (md < magnetRadius) {
+            c.x += (r.x - c.x) * Math.min(1, dt * magnetSpeed);
+            c.y += ((r.y - 42) - c.y) * Math.min(1, dt * magnetSpeed);
           }
         }
-        if (!r.inBarrel && Math.hypot(c.x - r.x, c.y - (r.y - 42)) < 36) {
+        if (!r.inBarrel && Math.hypot(c.x - r.x, c.y - (r.y - 42)) < (hasSuperMagnet ? 44 : 36)) {
           this.coinsCollected++;
+          this._recordMissionStat('totalCoins', 1);
+          const prevCombo = this.coinCombo;
           this.coinCombo = Math.min(5, this.coinCombo + 1);
           this.comboTimer = 2.6;
-          if (this.coinCombo >= 5) this.feverTimer = 4.2;
+          if (this.coinCombo >= 5) {
+            if (prevCombo < 5 && this.feverTimer <= 0) {
+              this._recordMissionStat('totalFevers', 1);
+              effects.addPopup(r.x + 12, r.y - 96, 'OUTBACK FEVER!!', '#ffd22b', 11);
+            }
+            this.feverTimer = 4.2;
+          }
           const pts = 2 + this.coinCombo;
-          this.score += pts;
+          this._addScore(pts);
           audio.playSfx('coin', { rate: 1 + this.coinCombo * 0.06 });
           effects.spawnBurst(c.x, c.y, '#ffd22b', 6);
           this.coins.splice(i, 1);
@@ -685,21 +1011,52 @@
         if (c.x < -40) this.coins.splice(i, 1);
       }
 
-      // Pickups (Persistent Vegemite Shield & Heart!)
+      // Pickups (Boomerang Magnet, Eagle Sky-Soar, 2X Star, Kangaroo Boots, Vegemite Shield & Heart!)
       for (let i = this.pickups.length - 1; i >= 0; i--) {
         const pk = this.pickups[i];
         pk.phase += dt * 5.2;
         pk.x -= dx;
-        if (!r.inBarrel && Math.hypot(pk.x - r.x, pk.y - (r.y - 42)) < 46) {
+        if (!r.inBarrel && Math.hypot(pk.x - r.x, pk.y - (r.y - 42)) < 48) {
           if (pk.kind === 'heart') {
             r.lives = Math.min(r.maxLives, r.lives + 1);
             audio.playSfx('star');
             effects.spawnBurst(pk.x, pk.y, '#ff4d6d', 16);
             effects.addPopup(pk.x, pk.y - 20, '+1 HEART!', '#ff4d6d', 12);
+          } else if (pk.kind === 'magnet') {
+            this.powerUps.magnet = BushRunMeta.getPowerDuration(this.meta, 'magnet');
+            this._addScore(10);
+            audio.playSfx('star', { rate: 1.1 });
+            effects.spawnBurst(pk.x, pk.y, '#47d8ff', 18);
+            effects.addPopup(pk.x, pk.y - 22, 'BOOMERANG MAGNET!', '#47d8ff', 11);
+          } else if (pk.kind === 'eagle') {
+            this.powerUps.eagle = BushRunMeta.getPowerDuration(this.meta, 'eagle');
+            this.eagleCoinTimer = 0.05;
+            if (this.chaser) this.chaser.threatTimer = 0;
+            this._addScore(20);
+            this._recordMissionStat('totalEagles', 1);
+            audio.playSfx('clear');
+            audio.playSfx('dash', { rate: 0.92 });
+            effects.triggerFlash('#ffd22b', 0.28);
+            effects.triggerShake(7, 0.18);
+            effects.spawnBurst(pk.x, pk.y, '#ffd22b', 24);
+            effects.addPopup(pk.x, pk.y - 24, 'EAGLE SKY-SOAR!!', '#ffd22b', 12);
+          } else if (pk.kind === 'multiplier') {
+            this.powerUps.multiplier = BushRunMeta.getPowerDuration(this.meta, 'multiplier');
+            this._addScore(15);
+            audio.playSfx('star', { rate: 1.24 });
+            effects.triggerFlash('#ff73e6', 0.20);
+            effects.spawnBurst(pk.x, pk.y, '#ff73e6', 20);
+            effects.addPopup(pk.x, pk.y - 22, '2X SCORE STAR!', '#ff73e6', 12);
+          } else if (pk.kind === 'boots') {
+            this.powerUps.boots = BushRunMeta.getPowerDuration(this.meta, 'boots');
+            this._addScore(12);
+            audio.playSfx('spring', { rate: 1.15 });
+            effects.spawnBurst(pk.x, pk.y, '#62ff7a', 20);
+            effects.addPopup(pk.x, pk.y - 22, 'KANGAROO BOOTS!', '#62ff7a', 11);
           } else {
             r.shieldActive = true;
             r.shieldTimer = 0; // Persistent 1-Hit Vegemite Shield!
-            this.score += 10;
+            this._addScore(10);
             audio.playTone('shield');
             effects.spawnBurst(pk.x, pk.y, '#ffd22b', 18);
             effects.addPopup(pk.x, pk.y - 20, 'VEGEMITE SHIELD!', '#ffd22b', 11);
@@ -734,7 +1091,8 @@
           }
           if (!o.styled && o.leaping && r.ducking && Math.abs((o.x + o.w / 2) - r.x) < 28 && o.y + o.h < rBox.y) {
             o.styled = true;
-            this.score += 10;
+            this._addScore(10);
+            this._recordMissionStat('totalSlides', 1);
             audio.playTone('closeCall');
             effects.spawnBurst(r.x, r.y - 22, '#42e66a', 10);
             effects.addPopup(r.x + 14, r.y - 64, 'STYLE SLIDE! +10', '#42e66a', 11);
@@ -761,7 +1119,8 @@
           o.y = o.baseY + Math.sin(o.phase * 0.8) * 10;
           if (!o.styled && r.ducking && Math.abs((o.x + o.w / 2) - r.x) < 28 && o.y + o.h <= rBox.y + 4) {
             o.styled = true;
-            this.score += 8;
+            this._addScore(8);
+            this._recordMissionStat('totalSlides', 1);
             audio.playTone('closeCall');
             effects.addPopup(r.x + 14, r.y - 62, 'SWOOP DUCK! +8', '#42e66a', 10);
           }
@@ -785,7 +1144,7 @@
 
         if (!o.passed && o.x + o.w < rBox.x) {
           o.passed = true;
-          this.score += 3;
+          this._addScore(3);
         }
 
         if (r.inBarrel) {
@@ -807,9 +1166,11 @@
             o.kind === 'snake';
           const isStomp = r.vy >= -20 && r.y - 16 <= o.y + o.h * 0.52 && isStompable;
 
-          // 1. Parabolic Barrel Cannonball Smash OR Dash-KO!
-          if (isCannonball || (r.dashTimer > 0 && o.kind !== 'log' && o.kind !== 'sign')) {
-            this._koObstacle(o, i, isCannonball ? 'CANNON SMASH! +16' : 'DASH KO! +14', isCannonball ? 16 : 14);
+          // 1. Eagle Sky-Soar, Parabolic Barrel Cannonball Smash OR Dash-KO!
+          if (this.powerUps.eagle > 0 || isCannonball || (r.dashTimer > 0 && o.kind !== 'log' && o.kind !== 'sign')) {
+            const koLabel = this.powerUps.eagle > 0 ? 'EAGLE SMASH! +18' : isCannonball ? 'CANNON SMASH! +16' : 'DASH KO! +14';
+            const koPts = this.powerUps.eagle > 0 ? 18 : isCannonball ? 16 : 14;
+            this._koObstacle(o, i, koLabel, koPts);
             continue;
           }
           // 2. Crisp Stomp-Bounce!
@@ -819,7 +1180,7 @@
             r.jumpsUsed = 1;
             r.airDashUsed = false;
             if (o.kind === 'croc') {
-              this.score += 10;
+              this._addScore(10);
               audio.playSfx('spring', { rate: 1.15 });
               effects.spawnBurst(o.x + o.w / 2, o.y, '#66e0c2', 12);
               effects.addPopup(o.x + o.w / 2, o.y - 18, 'CROC HOP! +10', '#4af2ff', 11);
@@ -857,7 +1218,8 @@
       r.ducking = false;
       r.jumpsUsed = 1;
       r.airDashUsed = false;
-      this.score += 15;
+      this._addScore(15);
+      this._recordMissionStat('totalBarrels', 1);
       this.game.audio.playSfx('spring', { rate: 1.08 });
       this.game.audio.playSfx('dash', { rate: 0.9 });
       this.game.effects.triggerShake(8, 0.20);
@@ -866,8 +1228,9 @@
     }
 
     _koObstacle(o, idx, label, pts) {
-      this.score += pts;
+      this._addScore(pts);
       this.koCount++;
+      this._recordMissionStat('totalKos', 1);
       this.game.audio.playSfx('stomp', { rate: 1.24 });
       this.game.input.vibrate(38, 0.3);
       this.game.effects.triggerShake(5, 0.12);
@@ -883,12 +1246,13 @@
       const r = this.runner;
       const audio = this.game.audio;
       const effects = this.game.effects;
-      if (r.invulnTimer > 0 || r.inBarrel || r.barrelFlightTimer > 0) return;
+      if (r.invulnTimer > 0 || r.inBarrel || r.barrelFlightTimer > 0 || this.powerUps.eagle > 0) return;
 
       if (r.shieldActive) {
         r.shieldActive = false;
         r.shieldTimer = 0;
         r.invulnTimer = 1.25;
+        if (this.chaser) this.chaser.threatTimer = 0; // Blasts pursuing Chaser back!
         audio.playTone('shieldBreak');
         this.game.input.vibrate(90, 0.55);
         effects.triggerShake(8, 0.22);
@@ -903,13 +1267,22 @@
       this.feverTimer = 0;
       if (r.lives > 0) {
         r.invulnTimer = 1.5;
-        audio.playSfx('roar', { volume: 0.5 });
+        // Relentless Chaser Drop Bear lunges onto your heels after a stumble!
+        if (this.lockBiomeIndex == null && this.chaser) {
+          this.chaser.threatTimer = 7.0;
+        }
+        audio.playSfx('roar', { volume: 0.55 });
         this.game.input.vibrate(140, 0.7);
         effects.triggerShake(11, 0.28);
         effects.triggerFlash('#ff3b3b', 0.42);
         effects.spawnBurst(r.x, r.y - 40, '#ff3b3b', 16);
-        effects.addPopup(r.x + 10, r.y - 86, 'OUCH!', '#ff5555', 14);
+        effects.addPopup(r.x + 10, r.y - 86, this.lockBiomeIndex == null ? 'CHASER ON YOUR HEELS!' : 'OUCH!', '#ff5555', 11);
       } else {
+        if (this.lockBiomeIndex == null && this.chaser) {
+          this.chaser.x = r.x - 32;
+          this.chaser.threatTimer = 1;
+        }
+        this._bankRunProgress();
         this.game.triggerGameOver();
       }
     }
@@ -1157,33 +1530,62 @@
         this._drawBiomeBackdrop(ctx, W, H, curBiome, assets);
       }
 
-      // 2. Crisp Ground Track with Progressive Terrain Color Blending!
+      // 2. Seamless 16-Bit Tiled Biome Ground with Progressive Crossfade!
       const groundCol = easeFade < 1 ? lerpHexColor(prevBiome.groundColor, curBiome.groundColor, easeFade) : curBiome.groundColor;
       const grassCol = easeFade < 1 ? lerpHexColor(prevBiome.grassColor, curBiome.grassColor, easeFade) : curBiome.grassColor;
       const accentCol = easeFade < 1 ? lerpHexColor(prevBiome.groundAccent, curBiome.groundAccent, easeFade) : curBiome.groundAccent;
+      const curGroundImg = assets.get(curBiome.groundKey);
+      const prevGroundImg = assets.get(prevBiome.groundKey);
 
-      ctx.fillStyle = groundCol;
-      ctx.fillRect(0, this.groundY, W, H - this.groundY);
-      ctx.fillStyle = grassCol;
-      ctx.fillRect(0, this.groundY - 5, W, 11);
-      ctx.fillStyle = accentCol;
-      for (let gx = -Math.floor(this.scroll.ground); gx < W + 64; gx += 64) {
-        ctx.fillRect(gx, this.groundY + 14, 34, 8);
-        ctx.fillRect(gx + 20, this.groundY + 42, 26, 6);
+      if (curGroundImg) {
+        const tileW = 128;
+        const tileH = 96;
+        const tileY = this.groundY - 6;
+        const offX = -Math.floor(this.scroll.ground % tileW);
+        if (easeFade < 1 && prevGroundImg) {
+          for (let gx = offX; gx < W + tileW; gx += tileW) {
+            ctx.drawImage(prevGroundImg, gx, tileY, tileW, tileH);
+          }
+          ctx.save();
+          ctx.globalAlpha = easeFade;
+          for (let gx = offX; gx < W + tileW; gx += tileW) {
+            ctx.drawImage(curGroundImg, gx, tileY, tileW, tileH);
+          }
+          ctx.restore();
+        } else {
+          for (let gx = offX; gx < W + tileW; gx += tileW) {
+            ctx.drawImage(curGroundImg, gx, tileY, tileW, tileH);
+          }
+        }
+      } else {
+        ctx.fillStyle = groundCol;
+        ctx.fillRect(0, this.groundY, W, H - this.groundY);
+        ctx.fillStyle = grassCol;
+        ctx.fillRect(0, this.groundY - 5, W, 11);
+        ctx.fillStyle = accentCol;
+        for (let gx = -Math.floor(this.scroll.ground); gx < W + 64; gx += 64) {
+          ctx.fillRect(gx, this.groundY + 14, 34, 8);
+          ctx.fillRect(gx + 20, this.groundY + 42, 26, 6);
+        }
+        ctx.fillStyle = '#18100a';
+        ctx.fillRect(0, this.groundY - 6, W, 2);
       }
-      ctx.fillStyle = '#18100a';
-      ctx.fillRect(0, this.groundY - 6, W, 2);
 
-      // 3. Elevated One-Way Eucalyptus Branches
+      // 3. Sculpted 16-Bit One-Way Eucalyptus Branches
+      const branchImg = assets.get('runBranchPlatform');
       for (let i = 0; i < this.platforms.length; i++) {
         const pl = this.platforms[i];
-        ctx.fillStyle = '#6b4222';
-        ctx.fillRect(Math.round(pl.x), pl.y, pl.w, pl.h);
-        ctx.fillStyle = grassCol;
-        ctx.fillRect(Math.round(pl.x) - 4, pl.y - 5, pl.w + 8, 9);
-        ctx.strokeStyle = '#1b1108';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(Math.round(pl.x), pl.y, pl.w, pl.h);
+        if (branchImg) {
+          ctx.drawImage(branchImg, Math.round(pl.x - 8), Math.round(pl.y - 10), Math.round(pl.w + 16), 42);
+        } else {
+          ctx.fillStyle = '#6b4222';
+          ctx.fillRect(Math.round(pl.x), pl.y, pl.w, pl.h);
+          ctx.fillStyle = grassCol;
+          ctx.fillRect(Math.round(pl.x) - 4, pl.y - 5, pl.w + 8, 9);
+          ctx.strokeStyle = '#1b1108';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(Math.round(pl.x), pl.y, pl.w, pl.h);
+        }
       }
 
       // 4. Gum-Leaf Trampolines & Mushroom Springs (Exact Natural Aspect, Flush on Ground!)
@@ -1277,22 +1679,46 @@
       }
 
       const shieldImg = assets.get('pickupShield');
+      const powerAssetMap = {
+        magnet: { img: assets.get('runPowerMagnet'), glow: 'rgba(71, 216, 255, 0.34)', ring: '#47d8ff', label: 'MAGNET' },
+        eagle: { img: assets.get('runPowerEagle'), glow: 'rgba(255, 210, 43, 0.38)', ring: '#ffd22b', label: 'EAGLE' },
+        multiplier: { img: assets.get('runPowerMultiplier'), glow: 'rgba(255, 115, 230, 0.34)', ring: '#ff73e6', label: '2X' },
+        boots: { img: assets.get('runPowerBoots'), glow: 'rgba(98, 255, 122, 0.34)', ring: '#62ff7a', label: 'BOOTS' }
+      };
       for (let i = 0; i < this.pickups.length; i++) {
         const pk = this.pickups[i];
         const py = pk.y + Math.sin(pk.phase) * 6;
+        const pInfo = powerAssetMap[pk.kind];
         ctx.save();
         ctx.translate(Math.round(pk.x), Math.round(py));
-        ctx.fillStyle = pk.kind === 'heart' ? 'rgba(255, 75, 110, 0.28)' : 'rgba(255, 210, 43, 0.28)';
-        ctx.beginPath(); ctx.arc(0, 0, 26, 0, Math.PI * 2); ctx.fill();
-        if (pk.kind === 'heart') {
-          ctx.fillStyle = '#ff3b5c'; ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#ffffff'; ctx.fillRect(-6, -2, 12, 4); ctx.fillRect(-2, -6, 4, 12);
-        } else if (shieldImg) {
-          ctx.drawImage(shieldImg, -20, -20, 40, 40);
+        if (pInfo) {
+          ctx.fillStyle = pInfo.glow;
+          ctx.beginPath(); ctx.arc(0, 0, 27 + Math.sin(pk.phase * 1.4) * 2.5, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = pInfo.ring;
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(0, 0, 24, 0, Math.PI * 2); ctx.stroke();
+          if (pInfo.img) {
+            ctx.drawImage(pInfo.img, -23, -23, 46, 46);
+          } else {
+            ctx.fillStyle = pInfo.ring;
+            ctx.font = '8px "PressStart2P", monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(pInfo.label, 0, 0);
+          }
         } else {
-          ctx.fillStyle = '#ffd22b'; ctx.fillRect(-12, -16, 24, 32);
-          ctx.fillStyle = '#1b1108'; ctx.fillRect(-9, -10, 18, 22);
-          ctx.fillStyle = '#e52521'; ctx.fillRect(-8, -4, 16, 9);
+          ctx.fillStyle = pk.kind === 'heart' ? 'rgba(255, 75, 110, 0.28)' : 'rgba(255, 210, 43, 0.28)';
+          ctx.beginPath(); ctx.arc(0, 0, 26, 0, Math.PI * 2); ctx.fill();
+          if (pk.kind === 'heart') {
+            ctx.fillStyle = '#ff3b5c'; ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#ffffff'; ctx.fillRect(-6, -2, 12, 4); ctx.fillRect(-2, -6, 4, 12);
+          } else if (shieldImg) {
+            ctx.drawImage(shieldImg, -20, -20, 40, 40);
+          } else {
+            ctx.fillStyle = '#ffd22b'; ctx.fillRect(-12, -16, 24, 32);
+            ctx.fillStyle = '#1b1108'; ctx.fillRect(-9, -10, 18, 22);
+            ctx.fillStyle = '#e52521'; ctx.fillRect(-8, -4, 16, 9);
+          }
         }
         ctx.restore();
       }
@@ -1436,6 +1862,54 @@
         ctx.restore();
       }
 
+      // 8.5. RELENTLESS CHASER DROP BEAR (Temple Run / Subway Surfers stumble pursuit!)
+      if (this.lockBiomeIndex == null && this.chaser && this.chaser.x > -76) {
+        const cx = Math.round(this.chaser.x);
+        const hop = Math.abs(Math.sin(t * 14)) * 9;
+        // Subtle pulsing crimson danger vignette on the left edge when Chaser is hot on your heels!
+        if (this.chaser.threatTimer > 0) {
+          const pulse = 0.22 + 0.14 * Math.sin(t * 10);
+          const vGrad = ctx.createLinearGradient(0, 0, 140, 0);
+          vGrad.addColorStop(0, `rgba(220, 28, 28, ${pulse})`);
+          vGrad.addColorStop(1, 'rgba(220, 28, 28, 0)');
+          ctx.fillStyle = vGrad;
+          ctx.fillRect(0, 58, 140, H - 58);
+        }
+        ctx.save();
+        // Ground contact shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(cx, this.groundY + 2, 34, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Flip walkBear to face RIGHT (chasing the runner!) and render larger + enraged!
+        ctx.translate(cx, Math.round(this.groundY - hop));
+        ctx.scale(-1, 1);
+        if (walkBear) {
+          ctx.drawImage(walkBear, -40, -74, 80, 76);
+        } else {
+          ctx.fillStyle = '#3b2e2a';
+          ctx.fillRect(-30, -68, 60, 68);
+        }
+        // Fiery glowing chaser eyes!
+        ctx.fillStyle = '#ff3b30';
+        ctx.fillRect(-20, -54, 7, 5);
+        ctx.fillRect(-7, -54, 7, 5);
+        ctx.fillStyle = '#fff06a';
+        ctx.fillRect(-18, -53, 3, 3);
+        ctx.fillRect(-5, -53, 3, 3);
+        ctx.restore();
+
+        if (this.chaser.threatTimer > 0) {
+          ctx.save();
+          ctx.font = '7px "PressStart2P", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#ff5252';
+          ctx.fillText('CHASER!', Math.max(42, cx), Math.round(this.groundY - 82 - hop));
+          ctx.restore();
+        }
+      }
+
       // 9. SELECTED CHARACTER RUNNER (Hidden cleanly while tucked inside a Wooden Launch Barrel!)
       if (!this.runner.inBarrel) {
         this._drawRunner(ctx, assets, t);
@@ -1478,7 +1952,20 @@
         ctx.restore();
       }
 
-      if (r.invulnTimer > 0 && Math.floor(t * 16) % 2 === 0) return;
+      if (r.invulnTimer > 0 && this.powerUps.eagle <= 0 && Math.floor(t * 16) % 2 === 0) return;
+
+      // Boomerang Magnet Cyan Aura Ring!
+      if (this.powerUps.magnet > 0) {
+        const mPulse = 0.5 + 0.5 * Math.sin(t * 10);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(71, 216, 255, 0.72)';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(r.x, r.y - (r.ducking ? 24 : 44), 52 + mPulse * 6, t * 4, t * 4 + Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // Persistent Vegemite Shield Aura!
       if (r.shieldActive) {
@@ -1488,6 +1975,37 @@
         ctx.beginPath(); ctx.arc(r.x, r.y - (r.ducking ? 24 : 44), 46 + pulse * 3, 0, Math.PI * 2); ctx.stroke();
         ctx.fillStyle = 'rgba(255, 210, 43, 0.16)'; ctx.fill();
         ctx.restore();
+      }
+
+      // ==================== GOLDEN EAGLE SKY-SOAR STATE ====================
+      if (this.powerUps.eagle > 0) {
+        const eagleImg = Math.floor(t * 9) % 2 === 0
+          ? (assets.get('runEagle1') || assets.get('runEagle2'))
+          : (assets.get('runEagle2') || assets.get('runEagle1'));
+        const riderSpr = assets.get('runPlayerEagleRide') || assets.get('runPlayerJump') || assets.get('playerRight');
+        ctx.save();
+        // Golden wind speed-streaks!
+        ctx.fillStyle = 'rgba(255, 230, 120, 0.55)';
+        for (let s = 0; s < 4; s++) {
+          const sx = r.x - 58 - ((t * 420 + s * 44) % 130);
+          const sy = r.y - 78 + s * 22;
+          ctx.fillRect(Math.round(sx), Math.round(sy), 34, 3);
+        }
+        // Golden aura behind Eagle + Rider
+        ctx.fillStyle = 'rgba(255, 210, 43, 0.20)';
+        ctx.beginPath();
+        ctx.ellipse(r.x, r.y - 46, 62, 46, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Draw Rider clinging beneath Golden Eagle!
+        if (riderSpr) {
+          ctx.drawImage(riderSpr, Math.round(r.x - 32), Math.round(r.y - 72), 64, 78);
+        }
+        // Draw Giant Flapping Golden Eagle right above Rider!
+        if (eagleImg) {
+          ctx.drawImage(eagleImg, Math.round(r.x - 66), Math.round(r.y - 122), 132, 84);
+        }
+        ctx.restore();
+        return;
       }
 
       let spr = null;
@@ -1513,6 +2031,18 @@
         ctx.fillRect(Math.round(r.x - 60), Math.round(r.y - 18), 32, 4);
       }
 
+      // Kangaroo Spring Boots Emerald Sparkle Arcs beneath feet!
+      if (this.powerUps.boots > 0) {
+        const bp = 0.5 + 0.5 * Math.sin(t * 14);
+        ctx.save();
+        ctx.strokeStyle = '#62ff7a';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(r.x, r.y + 1, 22 + bp * 5, 6, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       ctx.save();
       if (r.barrelFlightTimer > 0) {
         // Golden Cannonball comet aura around tucked aerial pose!
@@ -1530,14 +2060,22 @@
       ctx.restore();
     }
 
+    onExit() {
+      this._bankRunProgress();
+    }
+
     renderHud(ctx) {
       if (this.lockBiomeIndex != null) return; // Embedded Story stampede draws its own header
       const W = this.cfg.WIDTH;
+      const H = this.cfg.HEIGHT;
       const r = this.runner;
+      const assets = this.game.assets;
       const biome = this._getBiome(this.stageIndex);
+      const effMult = this._getEffectiveMultiplier();
+      const is2xActive = this.powerUps && this.powerUps.multiplier > 0;
 
       ctx.save();
-      ctx.fillStyle = 'rgba(8, 16, 12, 0.72)';
+      ctx.fillStyle = 'rgba(8, 16, 12, 0.78)';
       ctx.fillRect(0, 0, W, 58);
       ctx.fillStyle = biome.accent;
       ctx.fillRect(0, 56, W, 2);
@@ -1569,12 +2107,26 @@
         ctx.fillText('SHIELD', 113, 39.5);
       }
 
-      // Center: Score + Biome Name + Combo!
+      // Center: Score + Multiplier Pill + Biome Name & Combo!
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = '14px "PressStart2P", monospace';
       ctx.fillStyle = '#ffffff';
-      ctx.fillText(`SCORE ${Math.round(this.score)}`, W / 2, 20);
+      const scoreText = `SCORE ${Math.round(this.score)}`;
+      ctx.fillText(scoreText, W / 2 - 22, 20);
+
+      // Permanent / 2X Multiplier Badge!
+      const pillX = W / 2 + 82;
+      const pillY = 9;
+      ctx.fillStyle = is2xActive ? '#d928c9' : '#21452b';
+      ctx.fillRect(pillX, pillY, 44, 20);
+      ctx.strokeStyle = is2xActive ? '#ff9df5' : '#ffd22b';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(pillX, pillY, 44, 20);
+      ctx.font = '8px "PressStart2P", monospace';
+      ctx.fillStyle = is2xActive ? '#ffffff' : '#ffd22b';
+      ctx.fillText(`x${effMult}`, pillX + 22, pillY + 10.5);
+
       ctx.font = '7px "PressStart2P", monospace';
       ctx.fillStyle = biome.accent;
       ctx.fillText(
@@ -1590,11 +2142,74 @@
       ctx.fillText(`COINS ${this.coinsCollected}`, W - 56, 20);
       ctx.fillStyle = '#8ef5b8';
       ctx.fillText(`${Math.floor(this.distance / 12)}M`, W - 56, 40);
+
+      // Active Power-Up Countdown Pills along Left Edge (Temple Run / Subway Surfers style!)
+      const activeList = [
+        { key: 'eagle', label: 'EAGLE', imgKey: 'runPowerEagle', col: '#ffd22b' },
+        { key: 'magnet', label: 'MAGNET', imgKey: 'runPowerMagnet', col: '#47d8ff' },
+        { key: 'multiplier', label: '2X STAR', imgKey: 'runPowerMultiplier', col: '#ff73e6' },
+        { key: 'boots', label: 'BOOTS', imgKey: 'runPowerBoots', col: '#62ff7a' }
+      ];
+      let py = 68;
+      for (let i = 0; i < activeList.length; i++) {
+        const item = activeList[i];
+        const rem = this.powerUps[item.key] || 0;
+        if (rem <= 0) continue;
+        const maxDur = BushRunMeta.getPowerDuration(this.meta, item.key);
+        const pct = Math.max(0, Math.min(1, rem / Math.max(0.1, maxDur)));
+        const px = 12;
+        const pw = 132;
+        const ph = 28;
+        ctx.fillStyle = 'rgba(10, 20, 14, 0.84)';
+        ctx.fillRect(px, py, pw, ph);
+        ctx.strokeStyle = item.col;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(px, py, pw, ph);
+        const pImg = assets.get(item.imgKey);
+        if (pImg) ctx.drawImage(pImg, px + 4, py + 3, 22, 22);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.font = '6px "PressStart2P", monospace';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(`${item.label} ${Math.ceil(rem)}s`, px + 30, py + 10);
+        ctx.fillStyle = 'rgba(255,255,255,0.16)';
+        ctx.fillRect(px + 30, py + 18, pw - 38, 5);
+        ctx.fillStyle = item.col;
+        ctx.fillRect(px + 30, py + 18, Math.round((pw - 38) * pct), 5);
+        py += 34;
+      }
+
+      // Subtle Bottom Active Mission Progress Bar (sits cleanly inside lower soil strip!)
+      const activeMission = BushRunMeta.getActiveMission(this.meta);
+      if (activeMission) {
+        const mw = Math.min(W - 40, 440);
+        const mx = Math.round((W - mw) / 2);
+        const my = H - 25;
+        const mpct = Math.min(1, activeMission.current / Math.max(1, activeMission.target));
+        ctx.fillStyle = 'rgba(8, 16, 12, 0.80)';
+        ctx.fillRect(mx, my, mw, 20);
+        ctx.strokeStyle = 'rgba(255, 210, 43, 0.55)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(mx, my, mw, 20);
+        // Subtle golden fill behind text
+        ctx.fillStyle = 'rgba(255, 210, 43, 0.22)';
+        ctx.fillRect(mx + 1, my + 1, Math.round((mw - 2) * mpct), 18);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.font = '6px "PressStart2P", monospace';
+        ctx.fillStyle = '#ffd22b';
+        ctx.fillText(`★ ${activeMission.label}`, mx + 8, my + 10.5);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(`${Math.min(activeMission.current, activeMission.target)}/${activeMission.target}`, mx + mw - 8, my + 10.5);
+      }
+
       ctx.restore();
     }
   }
 
   global.DBS = global.DBS || {};
+  global.DBS.BushRunMeta = BushRunMeta;
   global.DBS.ModeRegistry = global.DBS.ModeRegistry || Object.create(null);
   global.DBS.ModeRegistry.BushRunMode = BushRunMode;
 })(window);

@@ -177,8 +177,19 @@
       citadelBarkGate: 'assets/story/citadel_bark_gate.png',
       citadelVegemiteJar: 'assets/story/citadel_vegemite_jar.png',
 
-      // Bush Run multi-layer parallax backgrounds (Nano Banana expansion slots, per-stage & generic)
-      runGround: 'assets/bushrun/ground_tile.png',
+      // Bush Run multi-layer parallax backgrounds & custom 16-bit tiles/power-ups/banner
+      runGround: 'assets/bushrun/ground_meadow.png',
+      runGroundMeadow: 'assets/bushrun/ground_meadow.png',
+      runGroundGorge: 'assets/bushrun/ground_gorge.png',
+      runGroundBillabong: 'assets/bushrun/ground_billabong.png',
+      runGroundHollow: 'assets/bushrun/ground_hollow.png',
+      runGroundCitadel: 'assets/bushrun/ground_citadel.png',
+      runBranchPlatform: 'assets/bushrun/branch_platform.png',
+      runPowerMagnet: 'assets/bushrun/power_magnet.png',
+      runPowerEagle: 'assets/bushrun/power_eagle.png',
+      runPowerMultiplier: 'assets/bushrun/power_multiplier.png',
+      runPowerBoots: 'assets/bushrun/power_boots.png',
+      runHomeBanner: 'assets/bushrun/bushrun_banner.png',
       runBgSky_daylight: 'assets/bushrun/bg_sky_daylight.png',
       runBgSky_dusk: 'assets/bushrun/bg_sky_dusk.png',
       runBgSky_night: 'assets/bushrun/bg_sky_night.png',

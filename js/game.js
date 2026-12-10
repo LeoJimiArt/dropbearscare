@@ -43,9 +43,14 @@
       this.appTime = 0;
       this.introTime = 0;
       this.introSlamTriggered = false;
+      this.introStepCount = 0;
+      this.introEyesTriggered = false;
+      this.introSwoopTriggered = false;
+      this.introReadyTriggered = false;
       this.utilityOpen = false;
       this.controlsOpen = false;
       this.settingsOpen = false;
+      this.bushShopOpen = false;
       this.pausedByControls = false;
       this.controlsMethod = 'keyboard';
       this.controlsModeTab = 'story';
@@ -68,6 +73,14 @@
         this.state = STATE.INTRO;
         this.introTime = 0;
         this.introSlamTriggered = false;
+        this.introStepCount = 0;
+        this.introEyesTriggered = false;
+        this.introSwoopTriggered = false;
+        this.introReadyTriggered = false;
+        // Start opening startup splash music right away (with seamless browser autoplay fallback)
+        if (typeof this.audio.tryAutoplay === 'function') {
+          this.audio.tryAutoplay('main');
+        }
         this._syncExternalHud();
         this._lastFrameTs = performance.now();
         requestAnimationFrame((ts) => this._loop(ts));
@@ -120,7 +133,7 @@
 
     _bindCanvasClicks() {
       this.canvas.addEventListener('click', (e) => {
-        if (this.controlsOpen || this.settingsOpen) return;
+        if (this.controlsOpen || this.settingsOpen || this.bushShopOpen) return;
         this.audio.unlock();
         const rect = this.canvas.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
@@ -259,6 +272,21 @@
         ui.settingsModal.addEventListener('click', (e) => {
           if (e.target === ui.settingsModal) {
             this.setSettingsModal(false);
+          }
+        });
+      }
+
+      if (ui.btnBushShopClose) {
+        ui.btnBushShopClose.addEventListener('click', () => {
+          ui.btnBushShopClose.blur();
+          this.setBushShopModal(false);
+        });
+      }
+
+      if (ui.bushShopModal) {
+        ui.bushShopModal.addEventListener('click', (e) => {
+          if (e.target === ui.bushShopModal) {
+            this.setBushShopModal(false);
           }
         });
       }
@@ -440,13 +468,17 @@
     }
 
     resetAllProgress() {
-      // Wipe ALL progression, level unlocks, stars, coins, high scores, admin unlock & hero unlocks!
+      // Wipe ALL progression, level unlocks, stars, coins, high scores, Bush Run shop/missions, admin unlock & hero unlocks!
       try {
         localStorage.removeItem(this.cfg.STORAGE_KEY);
         localStorage.removeItem('dropbear_story_w1_v1');
         localStorage.removeItem('dropbear_character_v1');
         localStorage.removeItem('dropbear_char_unlocks_v1');
+        localStorage.removeItem('dropbear_bushrun_v1');
       } catch (e) {}
+      if (global.DBS.BushRunMeta && typeof global.DBS.BushRunMeta.reset === 'function') {
+        global.DBS.BushRunMeta.reset();
+      }
 
       const preserveTouch = this.saveData.touchVisible;
       const preserveMethod = this.controlsMethod;
@@ -676,7 +708,7 @@
     }
 
     _syncModalPauseState() {
-      const anyModalOpen = this.controlsOpen || this.settingsOpen;
+      const anyModalOpen = this.controlsOpen || this.settingsOpen || this.bushShopOpen;
       if (anyModalOpen && this.state === STATE.GAME) {
         this.state = STATE.PAUSED;
         this.pausedByControls = true;
@@ -693,6 +725,7 @@
     setControlsModal(open) {
       if (this.controlsOpen === open) return;
       if (open && this.settingsOpen) this.setSettingsModal(false);
+      if (open && this.bushShopOpen) this.setBushShopModal(false);
       this.controlsOpen = open;
 
       if (open) {
@@ -725,6 +758,7 @@
     setSettingsModal(open) {
       if (this.settingsOpen === open) return;
       if (open && this.controlsOpen) this.setControlsModal(false);
+      if (open && this.bushShopOpen) this.setBushShopModal(false);
       this.settingsOpen = open;
 
       if (open) {
@@ -759,13 +793,155 @@
       this.setSettingsModal(!this.settingsOpen);
     }
 
+    setBushShopModal(open) {
+      if (this.bushShopOpen === open) return;
+      if (open && this.controlsOpen) this.setControlsModal(false);
+      if (open && this.settingsOpen) this.setSettingsModal(false);
+      this.bushShopOpen = open;
+
+      if (open) {
+        this._renderBushShop();
+        this.audio.playTone('ui');
+      }
+      if (this.ui.bushShopModal) {
+        this.ui.bushShopModal.classList.toggle('is-open', open);
+        this.ui.bushShopModal.setAttribute('aria-hidden', String(!open));
+      }
+      this._syncModalPauseState();
+    }
+
+    toggleBushShopModal() {
+      this.setBushShopModal(!this.bushShopOpen);
+    }
+
+    _renderBushShop() {
+      const Meta = global.DBS.BushRunMeta;
+      const ui = this.ui;
+      if (!Meta || !ui.shopUpgradeList) return;
+
+      const meta = Meta.load();
+      const mult = Meta.getPermanentMultiplier(meta);
+      if (ui.shopCoinsLabel) ui.shopCoinsLabel.textContent = `COINS: ${meta.coinBank}`;
+      if (ui.shopMultLabel) ui.shopMultLabel.textContent = `MULT: x${mult}`;
+
+      // Active Mission Card
+      if (ui.shopMissionBox) {
+        const active = Meta.getActiveMission(meta);
+        ui.shopMissionBox.innerHTML = '';
+        if (active) {
+          const pct = Math.round(Math.min(100, (active.current / Math.max(1, active.target)) * 100));
+          const titleLine = document.createElement('div');
+          titleLine.textContent = `★ ${active.label} (${active.current}/${active.target})`;
+          const rewardLine = document.createElement('div');
+          rewardLine.style.color = '#ffd22b';
+          rewardLine.style.marginTop = '3px';
+          rewardLine.textContent = `REWARD: +${active.reward} COINS & +1x SCORE MULT`;
+          const prog = document.createElement('div');
+          prog.className = 'shop-mission-prog';
+          const fill = document.createElement('div');
+          fill.className = 'shop-mission-fill';
+          fill.style.width = `${pct}%`;
+          prog.appendChild(fill);
+          ui.shopMissionBox.appendChild(titleLine);
+          ui.shopMissionBox.appendChild(rewardLine);
+          ui.shopMissionBox.appendChild(prog);
+        } else {
+          const doneLine = document.createElement('div');
+          doneLine.style.color = '#8effaa';
+          doneLine.textContent = '★ ALL 12 OUTBACK MISSIONS COMPLETE! MAX x10 MULTIPLIER UNLOCKED!';
+          ui.shopMissionBox.appendChild(doneLine);
+        }
+      }
+
+      // Outback Gear Upgrades List
+      const catalog = Meta.getUpgradeCatalog();
+      ui.shopUpgradeList.innerHTML = '';
+      for (let i = 0; i < catalog.length; i++) {
+        const spec = catalog[i];
+        const curLv = (meta.upgrades && meta.upgrades[spec.id]) != null ? meta.upgrades[spec.id] : spec.baseLevel;
+        const cost = Meta.getUpgradeCost(meta, spec.id);
+        const isMax = cost == null;
+        const canAfford = !isMax && meta.coinBank >= cost;
+
+        const row = document.createElement('div');
+        row.className = 'shop-item';
+
+        const left = document.createElement('div');
+        left.className = 'shop-item-left';
+
+        const img = document.createElement('img');
+        img.className = 'shop-item-icon';
+        img.src = spec.icon;
+        img.alt = spec.name;
+
+        const info = document.createElement('div');
+        info.className = 'shop-item-info';
+
+        const nameEl = document.createElement('div');
+        nameEl.className = 'shop-item-name';
+        nameEl.textContent = spec.name;
+
+        const subEl = document.createElement('div');
+        subEl.className = 'shop-item-sub';
+        if (spec.id === 'startShield') {
+          subEl.textContent = curLv >= 1 ? 'OWNED • ACTIVE EVERY RUN' : spec.desc;
+        } else {
+          const dur = Meta.getPowerDuration(meta, spec.id);
+          subEl.textContent = `${spec.desc} (${dur}s)`;
+        }
+
+        const pips = document.createElement('div');
+        pips.className = 'shop-pips';
+        const pipCount = spec.maxLevel;
+        for (let p = 1; p <= pipCount; p++) {
+          const pip = document.createElement('span');
+          pip.className = p <= curLv ? 'shop-pip is-filled' : 'shop-pip';
+          pips.appendChild(pip);
+        }
+
+        info.appendChild(nameEl);
+        info.appendChild(subEl);
+        info.appendChild(pips);
+        left.appendChild(img);
+        left.appendChild(info);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'shop-buy-btn';
+        if (isMax) {
+          btn.textContent = 'MAXED';
+          btn.disabled = true;
+        } else {
+          btn.textContent = `${cost} C`;
+          btn.disabled = !canAfford;
+          const upId = spec.id;
+          btn.addEventListener('click', () => {
+            btn.blur();
+            const res = Meta.buyUpgrade(upId);
+            if (res && res.ok) {
+              this.audio.playSfx('star');
+              this._renderBushShop();
+            }
+          });
+        }
+
+        row.appendChild(left);
+        row.appendChild(btn);
+        ui.shopUpgradeList.appendChild(row);
+      }
+    }
+
     _advanceFromIntro() {
       this.audio.unlock();
       if (this.introTime < 1.55) {
-        // First tap during intro fast-forwards straight to the ready Title Splash
+        // First tap during intro fast-forwards straight to the ready Title Splash with full slam SFX!
         this.introTime = 1.75;
         if (!this.introSlamTriggered) {
           this.introSlamTriggered = true;
+          this.introSwoopTriggered = true;
+          this.introReadyTriggered = true;
+          this.audio.playSfx('stomp', { rate: 0.85, volume: 0.65 });
+          this.audio.playSfx('roar', { volume: 0.52 });
           this.effects.triggerShake(7, 0.2);
           this.effects.spawnBurst(this.cfg.WIDTH / 2, 235, '#ff4b2b', 18);
         }
@@ -860,6 +1036,9 @@
     }
 
     returnToMenu() {
+      if (this.activeController && typeof this.activeController.onExit === 'function') {
+        this.activeController.onExit();
+      }
       if (this.activeController && this.activeController.campfireTrip && typeof this.activeController.campfireTrip.destroy === 'function') {
         this.activeController.campfireTrip.destroy();
       }
@@ -982,7 +1161,11 @@
         this._syncAudioUi();
       }
 
-      if (this.settingsOpen) {
+      if (this.bushShopOpen) {
+        if (inp.pausePressed || inp.backPressed) {
+          this.setBushShopModal(false);
+        }
+      } else if (this.settingsOpen) {
         if (inp.pausePressed || inp.backPressed) {
           this.setSettingsModal(false);
         }
@@ -998,7 +1181,7 @@
 
       this._updateControllerBadge();
 
-      if (!this.controlsOpen && !this.settingsOpen) {
+      if (!this.controlsOpen && !this.settingsOpen && !this.bushShopOpen) {
         this._updateState(dt, inp);
       }
 
@@ -1009,13 +1192,34 @@
     _updateState(dt, inp) {
       if (this.state === STATE.INTRO) {
         this.introTime += dt;
-        // Trigger drop bear title-slam FX at 1.32s
+        // Synchronized Startup Intro SFX: hero footsteps, warning eyes, canopy drop-bear roar, title slam & ready chime!
+        const stepTimes = [0.40, 0.68, 0.96];
+        while (this.introStepCount < stepTimes.length && this.introTime >= stepTimes[this.introStepCount]) {
+          this.introStepCount++;
+          this.audio.playSfx('move', { rate: 1.0 + this.introStepCount * 0.05, volume: 0.24, allowPreUnlock: true });
+        }
+        if (this.introTime >= 0.48 && !this.introEyesTriggered) {
+          this.introEyesTriggered = true;
+          this.audio.playSfx('blip', { rate: 1.35, volume: 0.30, allowPreUnlock: true });
+        }
+        if (this.introTime >= 0.94 && !this.introSwoopTriggered) {
+          this.introSwoopTriggered = true;
+          this.audio.playSfx('rustle', { volume: 0.32, allowPreUnlock: true });
+          this.audio.playSfx('roar', { volume: 0.50, allowPreUnlock: true });
+        }
+        // Trigger drop bear title-slam FX & impact SFX at 1.32s
         if (this.introTime >= 1.32 && !this.introSlamTriggered) {
           this.introSlamTriggered = true;
+          this.audio.playSfx('stomp', { rate: 0.85, volume: 0.65, allowPreUnlock: true });
+          this.audio.playSfx('crate', { rate: 0.78, volume: 0.45, allowPreUnlock: true });
           this.effects.triggerShake(9, 0.24);
           this.effects.triggerFlash('#ff4b2b', 0.25);
           this.effects.spawnBurst(this.cfg.WIDTH / 2, 240, '#ff4b2b', 20);
           this.effects.spawnBurst(this.cfg.WIDTH / 2, 240, '#ffd22b', 10);
+        }
+        if (this.introTime >= 1.62 && !this.introReadyTriggered) {
+          this.introReadyTriggered = true;
+          this.audio.playSfx('star', { rate: 1.05, volume: 0.44, allowPreUnlock: true });
         }
         this.effects.update(dt, this.cfg.STAGES[0], true);
 
@@ -1625,49 +1829,133 @@
       const prevH = 148;
       this._drawModePreviewScene(ctx, prevX, prevY, prevW, prevH, activeArcade);
 
-      // Show Best Score pill tucked cleanly in corner only if player has a score
+      // Show Best Score pill tucked cleanly in top-right corner if player has a score
       const modeBest = this.getBestScore(activeArcade.id);
       if (modeBest > 0) {
         const bestLabel = `BEST ${modeBest}`;
         ctx.font = '7.5px "PressStart2P", monospace';
         const pillW = Math.ceil(ctx.measureText(bestLabel).width) + 18;
         this._roundRectPath(ctx, prevX + prevW - pillW - 8, prevY + 8, pillW, 20, 6);
-        ctx.fillStyle = 'rgba(8, 16, 11, 0.80)';
+        ctx.fillStyle = 'rgba(8, 16, 11, 0.84)';
         ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 210, 43, 0.55)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
         ctx.fillStyle = activeArcade.accent;
         ctx.textAlign = 'center';
         ctx.fillText(bestLabel, prevX + prevW - pillW / 2 - 8, prevY + 19);
       }
 
-      // Single Crisp Play Arcade Button
-      const playW = cardW - 32;
+      // Bush Run Home Screen Meta Pills (Multiplier & Coin Bank!)
+      if (activeArcade.id === 'bushrun' && global.DBS.BushRunMeta) {
+        const brMeta = global.DBS.BushRunMeta.load();
+        const brMult = global.DBS.BushRunMeta.getPermanentMultiplier(brMeta);
+        const metaText = `x${brMult} MULT • ${brMeta.coinBank} C`;
+        ctx.font = '7px "PressStart2P", monospace';
+        const mPillW = Math.ceil(ctx.measureText(metaText).width) + 16;
+        this._roundRectPath(ctx, prevX + 8, prevY + 8, mPillW, 20, 6);
+        ctx.fillStyle = 'rgba(8, 16, 11, 0.84)';
+        ctx.fill();
+        ctx.strokeStyle = '#ffd22b';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.fillStyle = '#ffd22b';
+        ctx.textAlign = 'center';
+        ctx.fillText(metaText, prevX + 8 + mPillW / 2, prevY + 19);
+      }
+
+      // Action Row: Bush Run shows [PLAY BUSH RUN] + [GEAR SHOP]; Classic & Overdrive keep single PLAY CTA!
       const playH = 44;
       const playX = cardX + 16;
       const playY = arcCardY + 172;
 
-      this._roundRectPath(ctx, playX, playY, playW, playH, 9);
-      ctx.fillStyle = !storyFocused ? activeArcade.accent : 'rgba(24, 44, 30, 0.94)';
-      ctx.fill();
-      ctx.strokeStyle = !storyFocused ? '#ffffff' : activeArcade.accent;
-      ctx.lineWidth = !storyFocused ? 2 : 1.5;
-      ctx.stroke();
+      if (activeArcade.id === 'bushrun') {
+        const shopW = 152;
+        const rowGap = 10;
+        const playW = cardW - 32 - shopW - rowGap;
 
-      ctx.textAlign = 'center';
-      ctx.font = '12px "PressStart2P", monospace';
-      ctx.fillStyle = !storyFocused ? '#080e08' : activeArcade.accent;
-      const arcLabel = activeArcade.id === 'overdrive' ? 'OVERDRIVE' : activeArcade.name;
-      ctx.fillText(!storyFocused ? `▶ PLAY ${arcLabel} ◀` : `PLAY ${arcLabel}`, W / 2, playY + playH / 2 + 1);
+        this._roundRectPath(ctx, playX, playY, playW, playH, 9);
+        ctx.fillStyle = !storyFocused ? activeArcade.accent : 'rgba(24, 44, 30, 0.94)';
+        ctx.fill();
+        ctx.strokeStyle = !storyFocused ? '#ffffff' : activeArcade.accent;
+        ctx.lineWidth = !storyFocused ? 2 : 1.5;
+        ctx.stroke();
 
-      this.hitRegions.push({
-        x: cardX,
-        y: arcCardY,
-        w: cardW,
-        h: arcCardH,
-        onClick: () => {
-          this.selectModeByIndex(this.arcadeIndex);
-          this.startNewGame();
-        }
-      });
+        ctx.textAlign = 'center';
+        ctx.font = '11px "PressStart2P", monospace';
+        ctx.fillStyle = !storyFocused ? '#080e08' : activeArcade.accent;
+        ctx.fillText(!storyFocused ? '▶ PLAY BUSH RUN ◀' : 'PLAY BUSH RUN', playX + playW / 2, playY + playH / 2 + 1);
+
+        // Gear Shop & Missions Button
+        const shopX = playX + playW + rowGap;
+        this._roundRectPath(ctx, shopX, playY, shopW, playH, 9);
+        ctx.fillStyle = 'rgba(22, 42, 26, 0.96)';
+        ctx.fill();
+        ctx.strokeStyle = '#ffd22b';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.font = '8.5px "PressStart2P", monospace';
+        ctx.fillStyle = '#ffd22b';
+        ctx.fillText('★ GEAR SHOP', shopX + shopW / 2, playY + playH / 2 + 1);
+
+        // Hit regions: Diorama & Play button launch Bush Run; Gear Shop opens #bushShopModal!
+        this.hitRegions.push({
+          x: prevX,
+          y: prevY,
+          w: prevW,
+          h: prevH,
+          onClick: () => {
+            this.selectModeByIndex(this.arcadeIndex);
+            this.startNewGame();
+          }
+        });
+        this.hitRegions.push({
+          x: playX,
+          y: playY,
+          w: playW,
+          h: playH,
+          onClick: () => {
+            this.selectModeByIndex(this.arcadeIndex);
+            this.startNewGame();
+          }
+        });
+        this.hitRegions.push({
+          x: shopX,
+          y: playY,
+          w: shopW,
+          h: playH,
+          onClick: () => {
+            this.selectModeByIndex(this.arcadeIndex);
+            this.setBushShopModal(true);
+          }
+        });
+      } else {
+        const playW = cardW - 32;
+
+        this._roundRectPath(ctx, playX, playY, playW, playH, 9);
+        ctx.fillStyle = !storyFocused ? activeArcade.accent : 'rgba(24, 44, 30, 0.94)';
+        ctx.fill();
+        ctx.strokeStyle = !storyFocused ? '#ffffff' : activeArcade.accent;
+        ctx.lineWidth = !storyFocused ? 2 : 1.5;
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.font = '12px "PressStart2P", monospace';
+        ctx.fillStyle = !storyFocused ? '#080e08' : activeArcade.accent;
+        const arcLabel = activeArcade.id === 'overdrive' ? 'OVERDRIVE' : activeArcade.name;
+        ctx.fillText(!storyFocused ? `▶ PLAY ${arcLabel} ◀` : `PLAY ${arcLabel}`, W / 2, playY + playH / 2 + 1);
+
+        this.hitRegions.push({
+          x: cardX,
+          y: arcCardY,
+          w: cardW,
+          h: arcCardH,
+          onClick: () => {
+            this.selectModeByIndex(this.arcadeIndex);
+            this.startNewGame();
+          }
+        });
+      }
 
       // ==================== CHARACTER SELECT BAR + CONTROLS + SETTINGS ICON (y: 658..706) ====================
       const chars = global.DBS.CHARACTERS || [];
@@ -1871,46 +2159,93 @@
         ctx.fillStyle = '#5cd6ff';
         ctx.fillText('WORLD 1: 10 LEVELS', x + 14, y + 19);
       } else if (mode.id === 'bushrun') {
-        // Side-scroller mini diorama using real side-view runner & hazard PNGs!
-        const grad = ctx.createLinearGradient(0, y, 0, y + h);
-        grad.addColorStop(0, '#592852');
-        grad.addColorStop(1, '#e8823c');
-        ctx.fillStyle = grad;
-        ctx.fillRect(x, y, w, h);
+        // Upgraded 16-Bit Bush Run Home Screen Diorama with Custom Outback Sunset Banner + Power-Ups + Chaser!
+        const bannerImg = this.assets.get('runHomeBanner');
+        if (bannerImg && bannerImg.naturalWidth > 0) {
+          ctx.drawImage(bannerImg, x, y, w, h);
+        } else {
+          const grad = ctx.createLinearGradient(0, y, 0, y + h);
+          grad.addColorStop(0, '#592852');
+          grad.addColorStop(1, '#e8823c');
+          ctx.fillStyle = grad;
+          ctx.fillRect(x, y, w, h);
+        }
 
-        // Scrolling ground strip
-        const gY = y + h - 22;
-        ctx.fillStyle = '#47311a';
-        ctx.fillRect(x, gY, w, 22);
-        ctx.fillStyle = '#2e1d0d';
-        ctx.fillRect(x, gY, w, 4);
+        // Seamless scrolling 16-bit Meadow ground strip along the bottom!
+        const gY = y + h - 24;
+        const gTile = this.assets.get('runGroundMeadow');
+        if (gTile) {
+          const tileW = 64;
+          const off = -Math.floor((t * 145) % tileW);
+          for (let gx = x + off; gx < x + w + tileW; gx += tileW) {
+            ctx.drawImage(gTile, gx, gY - 3, tileW, 48);
+          }
+        } else {
+          ctx.fillStyle = '#47311a';
+          ctx.fillRect(x, gY, w, 24);
+          ctx.fillStyle = '#6db332';
+          ctx.fillRect(x, gY, w, 5);
+        }
+
+        // Bobbing Outback Power-Up Icons showcasing Bush Run's new arsenal!
+        const pIcons = ['runPowerMagnet', 'runPowerEagle', 'runPowerMultiplier', 'runPowerBoots'];
+        for (let pi = 0; pi < pIcons.length; pi++) {
+          const pImg = this.assets.get(pIcons[pi]);
+          if (!pImg) continue;
+          const px = x + w - 150 + pi * 34;
+          const py = y + 38 + Math.sin(t * 4.2 + pi * 1.1) * 4;
+          ctx.drawImage(pImg, Math.round(px), Math.round(py), 26, 26);
+        }
+
+        // Spinning Gum Coin arc ahead of hero
+        const coinImg = this.assets.getAnimFrame('coinSpin', t, 8, 'runCoinGum');
+        const logX = x + w - ((t * 155) % (w + 110)) + 24;
+        for (let ci = 0; ci < 3; ci++) {
+          const cx = logX - 18 + ci * 24;
+          const cy = gY - 46 - (ci === 1 ? 12 : 0) + Math.sin(t * 6 + ci) * 2;
+          if (coinImg) ctx.drawImage(coinImg, Math.round(cx), Math.round(cy), 16, 16);
+        }
 
         // Scrolling log obstacle
-        const logX = x + w - ((t * 150) % (w + 90)) + 20;
         const logImg = this.assets.get('runObstacleLog');
         if (logImg) {
-          ctx.drawImage(logImg, Math.round(logX), gY - 26, 36, 26);
+          ctx.drawImage(logImg, Math.round(logX), gY - 26, 38, 26);
         } else {
           ctx.fillStyle = '#6b3e22';
           ctx.fillRect(Math.round(logX), gY - 22, 26, 22);
         }
 
-        // Real animated side-view runner jumping over log!
-        const distToLog = Math.abs(logX - (x + 86));
-        const jumpLift = distToLog < 68 ? Math.cos((distToLog / 68) * (Math.PI / 2)) * 46 : 0;
+        // Relentless Chaser Drop Bear bounding right behind the hero's heels!
+        const walkBear = this.assets.getAnimFrame('runnerWalkBear', t, 10, 'runBearWalk1');
+        if (walkBear) {
+          const chHop = Math.abs(Math.sin(t * 12)) * 6;
+          ctx.save();
+          ctx.translate(x + 42, Math.round(gY - chHop));
+          ctx.scale(-1, 1);
+          ctx.drawImage(walkBear, -24, -44, 48, 46);
+          ctx.fillStyle = '#ff3b30';
+          ctx.fillRect(-12, -32, 4, 3);
+          ctx.fillRect(-4, -32, 4, 3);
+          ctx.restore();
+        }
+
+        // Real animated side-view selected hero jumping cleanly over log!
+        const heroX = x + 112;
+        const distToLog = Math.abs(logX - heroX);
+        const jumpLift = distToLog < 72 ? Math.cos((distToLog / 72) * (Math.PI / 2)) * 46 : 0;
         const spr =
           jumpLift > 6
             ? this.assets.get('runPlayerJump') || this.assets.get('playerUp')
-            : this.assets.getAnimFrame('runnerRun', t, 10, 'playerRight');
+            : this.assets.getAnimFrame('runnerRun', t, 11, 'playerRight');
         if (spr) {
-          ctx.drawImage(spr, x + 64, Math.round(gY - 50 - jumpLift), 48, 50);
+          ctx.drawImage(spr, heroX - 24, Math.round(gY - 52 - jumpLift), 46, 52);
         }
 
-        // Real side-view swooping drop bear
-        const flyX = x + w - ((t * 180 + 210) % (w + 120)) + 30;
+        // Swooping winged drop bear overhead
+        const flyX = x + w - ((t * 175 + 220) % (w + 130)) + 30;
         const flyBear = this.assets.getAnimFrame('runnerFlyBear', t, 8, 'bear');
         if (flyBear) {
-          ctx.drawImage(flyBear, Math.round(flyX - 30), Math.round(y + 20 + Math.sin(t * 6) * 6), 60, 40);
+          ctx.drawImage(flyBear, Math.round(flyX - 28), Math.round(y + 22 + Math.sin(t * 6) * 5), 56, 36);
         }
       } else {
         // Vertical bush diorama (aspect-correct cover-crop so trees never squash!)
@@ -2174,8 +2509,35 @@
         ctx.font = '9px "PressStart2P", monospace';
         ctx.fillStyle = '#a8baa8';
         ctx.fillText('ENTER / SPACE = RETRY   •   ESC = WORLD MAP', W / 2, 512);
+      } else if (mode.id === 'bushrun') {
+        // Bush Run Game Over: Run Earnings + Hero Switcher + [PLAY AGAIN] & [GEAR SHOP]!
+        const runCoins = this.activeController ? (this.activeController.coinsCollected || 0) : 0;
+        const brMeta = global.DBS.BushRunMeta ? global.DBS.BushRunMeta.load() : null;
+        const brBank = brMeta ? brMeta.coinBank : runCoins;
+        const brMult = brMeta ? global.DBS.BushRunMeta.getPermanentMultiplier(brMeta) : 1;
+
+        ctx.font = '8px "PressStart2P", monospace';
+        ctx.fillStyle = '#ffd22b';
+        ctx.fillText(`+${runCoins} COINS BANKED  •  BANK: ${brBank}  •  x${brMult} MULT`, W / 2, 362);
+
+        this._drawHeroPickerRow(ctx, W / 2 - 205, 376, 410, 42);
+
+        this._drawMenuButton(ctx, W / 2 - 190, 426, 224, 44, '#ffd22b', 'PLAY AGAIN [2]', () => {
+          this.startNewGame();
+        });
+        this._drawMenuButton(ctx, W / 2 + 44, 426, 146, 44, '#62ff7a', 'GEAR SHOP', () => {
+          this.setBushShopModal(true);
+        });
+
+        this._drawMenuButton(ctx, W / 2 - 190, 478, 380, 38, '#ffffff', 'MODE SELECT [1]', () => {
+          this.returnToMenu();
+        });
+
+        ctx.font = '8px "PressStart2P", monospace';
+        ctx.fillStyle = '#a8baa8';
+        ctx.fillText('ENTER = RETRY  •  GEAR SHOP FOR UPGRADES', W / 2, 528);
       } else if (mode.id !== 'classic') {
-        // Bush Run & Overdrive Game Over: include 1-click HERO switcher right above Play Again!
+        // Overdrive Game Over: include 1-click HERO switcher right above Play Again!
         this._drawHeroPickerRow(ctx, W / 2 - 205, 356, 410, 44);
 
         this._drawMenuButton(ctx, W / 2 - 155, 408, 310, 44, '#ffd22b', 'PLAY AGAIN [2]', () => {
@@ -2271,6 +2633,12 @@
       btnResetConfirm: document.getElementById('btnResetConfirm'),
       btnResetCancel: document.getElementById('btnResetCancel'),
       resetStatus: document.getElementById('resetStatus'),
+      bushShopModal: document.getElementById('bushShopModal'),
+      btnBushShopClose: document.getElementById('btnBushShopClose'),
+      shopCoinsLabel: document.getElementById('shopCoinsLabel'),
+      shopMultLabel: document.getElementById('shopMultLabel'),
+      shopMissionBox: document.getElementById('shopMissionBox'),
+      shopUpgradeList: document.getElementById('shopUpgradeList'),
       btnTouchToggle: document.getElementById('btnTouchToggle'),
       touchDeck: document.getElementById('touchDeck'),
       touchVertical: document.getElementById('touchVertical'),
