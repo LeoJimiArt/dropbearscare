@@ -23,20 +23,12 @@
       playerUp: 'playerUp.png'
     },
 
-    // Optional & side-scroller assets (automatically fall back cleanly when not yet generated)
+    // Optional & side-scroller assets (zero dead 404s; lightweight JPEGs for opaque skies!)
     optional: {
-      // Vertical progression backgrounds (Nano Banana slots)
-      bgDusk: 'assets/bg_dusk.png',
-      bgNight: 'assets/bg_night.png',
-      bgBloodmoon: 'assets/bg_bloodmoon.png',
-
-      // Vertical expanded sprites (Nano Banana slots)
-      bearSwoop: 'assets/dropbear_swoop.png',
-      bearAlpha: 'assets/dropbear_alpha.png',
-      pickupShield: 'assets/pickup_shield.png',
-      playerLeft2: 'assets/player_left2.png',
-      playerRight2: 'assets/player_right2.png',
-      playerUp2: 'assets/player_up2.png',
+      // Vertical progression backgrounds
+      bgNight: 'assets/bg_night.jpg',
+      bgBloodmoon: 'assets/bg_bloodmoon.jpg',
+      pickupShield: 'assets/story/citadel_vegemite_jar.png',
 
       // Bush Run & Story Mode character animations & hazards
       runPlayer1: 'assets/bushrun/runner_1.png',
@@ -141,16 +133,16 @@
       runCoinGum: 'assets/bushrun/coin_gum.png',
       runCoinGum2: 'assets/bushrun/coin_gum_2.png',
       runCoinGum3: 'assets/bushrun/coin_gum_3.png',
-      storyMapBg: 'assets/story/world1_map.png',
+      storyMapBg: 'assets/story/world1_map.jpg',
       storyBgCanopy: 'assets/story/bg_canopy.png',
-      storyBgGorge: 'assets/story/bg_gorge.png',
-      storyBgBillabong: 'assets/story/bg_billabong.png',
-      storyBgRidge: 'assets/story/bg_ridge.png',
-      storyBgHollow: 'assets/story/bg_hollow.png',
-      storyBgStarlight: 'assets/story/bg_starlight.png',
-      storyBgCliff: 'assets/story/bg_cliff_climb.png',
-      storyBgCitadel: 'assets/story/bg_citadel.png',
-      storyBgSpace: 'assets/story/bg_space.png',
+      storyBgGorge: 'assets/story/bg_gorge.jpg',
+      storyBgBillabong: 'assets/story/bg_billabong.jpg',
+      storyBgRidge: 'assets/story/bg_ridge.jpg',
+      storyBgHollow: 'assets/story/bg_hollow.jpg',
+      storyBgStarlight: 'assets/story/bg_starlight.jpg',
+      storyBgCliff: 'assets/story/bg_cliff_climb.jpg',
+      storyBgCitadel: 'assets/story/bg_citadel.jpg',
+      storyBgSpace: 'assets/story/bg_space.jpg',
 
       // Stage 1-7 Rainbow Campfire stylised 16-bit bush camp props & ground tiles
       campFire1: 'assets/story/camp_fire_1.png',
@@ -189,26 +181,7 @@
       runPowerEagle: 'assets/bushrun/power_eagle.png',
       runPowerMultiplier: 'assets/bushrun/power_multiplier.png',
       runPowerBoots: 'assets/bushrun/power_boots.png',
-      runHomeBanner: 'assets/bushrun/bushrun_banner.png',
-      runBgSky_daylight: 'assets/bushrun/bg_sky_daylight.png',
-      runBgSky_dusk: 'assets/bushrun/bg_sky_dusk.png',
-      runBgSky_night: 'assets/bushrun/bg_sky_night.png',
-      runBgSky_bloodmoon: 'assets/bushrun/bg_sky_bloodmoon.png',
-      runBgFar: 'assets/bushrun/bg_far.png',
-      runBgFar_daylight: 'assets/bushrun/bg_far_daylight.png',
-      runBgFar_dusk: 'assets/bushrun/bg_far_dusk.png',
-      runBgFar_night: 'assets/bushrun/bg_far_night.png',
-      runBgFar_bloodmoon: 'assets/bushrun/bg_far_bloodmoon.png',
-      runBgMid: 'assets/bushrun/bg_mid.png',
-      runBgMid_daylight: 'assets/bushrun/bg_mid_daylight.png',
-      runBgMid_dusk: 'assets/bushrun/bg_mid_dusk.png',
-      runBgMid_night: 'assets/bushrun/bg_mid_night.png',
-      runBgMid_bloodmoon: 'assets/bushrun/bg_mid_bloodmoon.png',
-      runBgNear: 'assets/bushrun/bg_near.png',
-      runBgNear_daylight: 'assets/bushrun/bg_near_daylight.png',
-      runBgNear_dusk: 'assets/bushrun/bg_near_dusk.png',
-      runBgNear_night: 'assets/bushrun/bg_near_night.png',
-      runBgNear_bloodmoon: 'assets/bushrun/bg_near_bloodmoon.png'
+      runHomeBanner: 'assets/bushrun/bushrun_banner.png'
     },
 
     // Named animation sequences
@@ -400,16 +373,56 @@
       const optEntries = Object.entries(ASSET_MANIFEST.optional);
       this.totalCount = reqEntries.length + optEntries.length;
 
-      const promises = [];
+      // Priority-load core boot & Home Menu assets first so mobile launches in < 0.4s,
+      // while streaming Story stage backgrounds & alternate heroes smoothly in the background!
+      const menuPriorityKeys = new Set([
+        'storyMapBg',
+        'runHomeBanner',
+        'runGroundMeadow',
+        'runObstacleLog',
+        'runPlayer1',
+        'runPlayer2',
+        'runPlayerJump',
+        'runBearWalk1',
+        'runBearFly1',
+        'runEagle1',
+        'runEagle2',
+        'runKingBear',
+        'runPowerMagnet',
+        'runPowerEagle',
+        'runPowerMultiplier',
+        'runPowerBoots',
+        'runCoinGum',
+        'ranger_playerIdle',
+        'bigfoot_playerIdle'
+      ]);
+
+      const bootPromises = [];
+      const bgEntries = [];
       for (const [key, src] of reqEntries) {
-        promises.push(this._loadImage(key, src, true));
+        bootPromises.push(this._loadImage(key, src, true));
       }
       for (const [key, src] of optEntries) {
-        promises.push(this._loadImage(key, src, false));
+        if (menuPriorityKeys.has(key)) {
+          bootPromises.push(this._loadImage(key, src, false));
+        } else {
+          bgEntries.push([key, src]);
+        }
       }
 
-      return Promise.all(promises).then(() => {
+      return Promise.all(bootPromises).then(() => {
         this.ready = true;
+        // Stream remaining stage & character sprites quietly in small batches so GPU/network stay silky!
+        let idx = 0;
+        const loadBatch = () => {
+          const batch = bgEntries.slice(idx, idx + 8);
+          idx += 8;
+          if (!batch.length) return;
+          Promise.all(batch.map(([k, s]) => this._loadImage(k, s, false))).then(() => {
+            if (idx < bgEntries.length) setTimeout(loadBatch, 16);
+          });
+        };
+        loadBatch();
         return this;
       });
     }
@@ -417,6 +430,7 @@
     _loadImage(key, src, required) {
       return new Promise((resolve) => {
         const img = new Image();
+        img.decoding = 'async';
         img.onload = () => {
           this.images[key] = img;
           this.loadedCount++;

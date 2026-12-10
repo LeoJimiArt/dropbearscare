@@ -129,37 +129,44 @@
         ctx.scale(2 - stretch, stretch);
       }
 
-      // Draw iconic jittering backdropv6.png aura behind the bear!
+      // Draw iconic jittering backdropv6.png aura behind the bear (zero ctx.filter GPU stall!)
       if (backdropImg) {
         const jitterY = (Math.random() - 0.5) * 3.5;
         const progress = Math.max(0, Math.min(1, (this.y + 100) / 760));
         ctx.save();
 
         if (this.type === 'glider') {
-          ctx.filter = 'hue-rotate(190deg) saturate(1.8) brightness(1.1)';
-          ctx.globalAlpha = 0.65 + progress * 0.35;
+          ctx.fillStyle = `rgba(64, 214, 255, ${(0.22 + progress * 0.2).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(0, jitterY, half * 0.92, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 0.60 + progress * 0.32;
         } else if (this.type === 'alpha') {
-          ctx.filter = 'hue-rotate(-15deg) saturate(2.4) brightness(1.25)';
-          ctx.globalAlpha = 0.8 + progress * 0.2;
           const auraScale = 1.08 + Math.sin(this.animTimer * 20) * 0.04;
           ctx.scale(auraScale, auraScale);
+          ctx.fillStyle = `rgba(255, 48, 28, ${(0.32 + progress * 0.24).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(0, jitterY, half * 0.96, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 0.85 + progress * 0.15;
         } else {
-          // Classic aura intensifies from greenish/muted to bright red as it nears the player
-          const hueShift = Math.round((1 - progress) * 75);
-          ctx.filter = `hue-rotate(${hueShift}deg) saturate(${0.85 + progress * 0.8})`;
-          ctx.globalAlpha = 0.65 + progress * 0.35;
+          // Classic aura intensifies cleanly as it nears the player (hardware-fast alpha!)
+          ctx.globalAlpha = 0.58 + progress * 0.42;
         }
 
         ctx.drawImage(backdropImg, -half, -half + jitterY, this.size, this.size);
         ctx.restore();
       }
 
-      // Draw the Drop Bear sprite
+      // Draw the Drop Bear sprite (zero ctx.filter CPU fallback on iOS Safari!)
       if (bearImg) {
         ctx.save();
         if (this.type === 'alpha' && !assets.get('bearAlpha')) {
-          ctx.filter = 'contrast(1.45) brightness(0.72) sepia(0.35) hue-rotate(-35deg) saturate(2.2)';
           ctx.drawImage(bearImg, -half, -half, this.size, this.size);
+          ctx.fillStyle = 'rgba(210, 28, 18, 0.24)';
+          ctx.beginPath();
+          ctx.arc(0, 0, half * 0.72, 0, Math.PI * 2);
+          ctx.fill();
         } else if (this.type === 'glider') {
           // Flip upgraded 3/4-profile Winged Drop Bear to face its glide direction!
           if (Math.cos(this.swayPhase) > 0) ctx.scale(-1, 1);

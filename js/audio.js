@@ -26,34 +26,46 @@
       this.tracks = {
         main: this._createTrack('levels by gumbell low.mp3', 0.48),
         intense: this._createTrack('Tagirijus - 8 Bit Core.mp3', 0.34),
-        overworld: this._createTrack('assets/audio/music_overworld.wav', 0.48),
-        story: this._createTrack('assets/audio/music_story.wav', 0.46),
-        gorge: this._createTrack('assets/audio/music_gorge.wav', 0.46),
-        billabong: this._createTrack('assets/audio/music_billabong.wav', 0.48),
-        hollow: this._createTrack('assets/audio/music_hollow.wav', 0.48),
-        starlight: this._createTrack('assets/audio/music_starlight.wav', 0.48),
-        space: this._createTrack('assets/audio/music_space.wav', 0.50),
-        trip: this._createTrack('assets/audio/music_trip.wav', 0.50),
-        boss: this._createTrack('assets/audio/music_boss.wav', 0.48)
+        overworld: this._createTrack('assets/audio/music_overworld.m4a', 0.48),
+        story: this._createTrack('assets/audio/music_story.m4a', 0.46),
+        gorge: this._createTrack('assets/audio/music_gorge.m4a', 0.46),
+        billabong: this._createTrack('assets/audio/music_billabong.m4a', 0.48),
+        hollow: this._createTrack('assets/audio/music_hollow.m4a', 0.48),
+        starlight: this._createTrack('assets/audio/music_starlight.m4a', 0.48),
+        space: this._createTrack('assets/audio/music_space.m4a', 0.50),
+        trip: this._createTrack('assets/audio/music_trip.m4a', 0.50),
+        boss: this._createTrack('assets/audio/music_boss.m4a', 0.48)
       };
       this._fadeRaf = null;
       this._fadeInterval = null;
       this._ducked = false;
 
-      // Pooled SFX (original built-in + new CC0 retro WAV sound effects!)
-      this.pools = {
-        move: this._createPool('SFX_Jump_22.wav', 4, 0.30),
-        rustle: this._createPool('treenoise.mp3', 5, 0.14),
-        roar: this._createPool('bear1.m4a', 2, 0.70),
-        coin: this._createPool('assets/audio/sfx_coin.wav', 6, 0.36),
-        stomp: this._createPool('assets/audio/sfx_stomp.wav', 4, 0.55),
-        spring: this._createPool('assets/audio/sfx_spring.wav', 3, 0.48),
-        crate: this._createPool('assets/audio/sfx_crate.wav', 3, 0.50),
-        star: this._createPool('assets/audio/sfx_star.wav', 2, 0.52),
-        dash: this._createPool('assets/audio/sfx_dash.wav', 3, 0.42),
-        clear: this._createPool('assets/audio/sfx_clear.wav', 1, 0.58),
-        blip: this._createPool('assets/audio/sfx_blip.wav', 5, 0.24)
+      // Mobile-optimized SFX specs: decoded into zero-latency Web Audio buffers over HTTP(S),
+      // with lazy on-demand HTMLAudio fallback ONLY when running directly from file://!
+      this._sfxSpecs = {
+        move: { src: 'SFX_Jump_22.wav', size: 2, volume: 0.30, minGapMs: 42 },
+        rustle: { src: 'treenoise.mp3', size: 2, volume: 0.14, minGapMs: 65 },
+        roar: { src: 'bear1.m4a', size: 2, volume: 0.70, minGapMs: 120 },
+        coin: { src: 'assets/audio/sfx_coin.wav', size: 3, volume: 0.36, minGapMs: 36 },
+        stomp: { src: 'assets/audio/sfx_stomp.wav', size: 2, volume: 0.55, minGapMs: 45 },
+        spring: { src: 'assets/audio/sfx_spring.wav', size: 2, volume: 0.48, minGapMs: 50 },
+        crate: { src: 'assets/audio/sfx_crate.wav', size: 2, volume: 0.50, minGapMs: 50 },
+        star: { src: 'assets/audio/sfx_star.wav', size: 2, volume: 0.52, minGapMs: 60 },
+        dash: { src: 'assets/audio/sfx_dash.wav', size: 2, volume: 0.42, minGapMs: 50 },
+        clear: { src: 'assets/audio/sfx_clear.wav', size: 1, volume: 0.58, minGapMs: 150 },
+        blip: { src: 'assets/audio/sfx_blip.wav', size: 2, volume: 0.24, minGapMs: 40 }
       };
+      this.pools = Object.create(null);
+      this._sfxBuffers = Object.create(null);
+      this._sfxLoading = Object.create(null);
+      this._lastSfxTime = Object.create(null);
+      this._canFetchBuffers =
+        typeof global.fetch === 'function' &&
+        (!global.location || global.location.protocol !== 'file:');
+      this._isIOS =
+        typeof navigator !== 'undefined' &&
+        (/iPad|iPhone|iPod/.test(navigator.userAgent || '') ||
+          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 
       this.synthCtx = null;
       this._applyChannelMutes();
@@ -97,39 +109,106 @@
     }
 
     _createTrack(src, volume) {
+      // Lazy-loaded track: never downloads until actually played (saves ~35MB+ mobile boot!)
       const audio = new Audio();
-      audio.src = src;
+      audio._lazySrc = src;
+      audio._srcAssigned = false;
       audio.loop = true;
-      audio.preload = 'auto';
+      audio.preload = 'none';
       audio.volume = volume;
       audio._baseVolume = volume;
       return audio;
     }
 
-    _createPool(src, size, volume) {
-      const items = [];
-      for (let i = 0; i < size; i++) {
-        const a = new Audio();
-        a.src = src;
-        a.preload = 'auto';
-        a.volume = volume;
-        a._baseVolume = volume;
-        items.push(a);
-      }
-      return { items, index: 0, baseVolume: volume };
+    _ensureTrackLoaded(track) {
+      if (!track || track._srcAssigned) return;
+      track._srcAssigned = true;
+      track.preload = 'auto';
+      track.src = track._lazySrc;
     }
 
-    unlock() {
-      if (this.unlocked) return;
-      this.unlocked = true;
+    _getOrCreatePool(key) {
+      if (this.pools[key]) return this.pools[key];
+      const spec = this._sfxSpecs[key];
+      if (!spec) return null;
+      const items = [];
+      for (let i = 0; i < spec.size; i++) {
+        const a = new Audio();
+        a.src = spec.src;
+        a.preload = 'auto';
+        a.volume = spec.volume;
+        a._baseVolume = spec.volume;
+        a.muted = this.sfxMuted;
+        items.push(a);
+      }
+      const pool = { items, index: 0, baseVolume: spec.volume };
+      this.pools[key] = pool;
+      return pool;
+    }
 
+    _ensureSynthCtx() {
       try {
         const AudioCtx = global.AudioContext || global.webkitAudioContext;
         if (AudioCtx && !this.synthCtx) this.synthCtx = new AudioCtx();
-        if (this.synthCtx && this.synthCtx.state === 'suspended') {
-          this.synthCtx.resume().catch(() => {});
-        }
       } catch (e) {}
+      return this.synthCtx;
+    }
+
+    _loadWebAudioSfxBuffer(key) {
+      if (!this._canFetchBuffers || this._sfxBuffers[key] || this._sfxLoading[key]) return;
+      const spec = this._sfxSpecs[key];
+      const ctx = this._ensureSynthCtx();
+      if (!spec || !ctx || typeof ctx.decodeAudioData !== 'function') return;
+
+      this._sfxLoading[key] = true;
+      global
+        .fetch(spec.src)
+        .then((res) => (res.ok ? res.arrayBuffer() : null))
+        .then((buf) => {
+          if (!buf) return null;
+          return new Promise((resolve) => {
+            try {
+              const p = ctx.decodeAudioData(
+                buf,
+                (decoded) => resolve(decoded),
+                () => resolve(null)
+              );
+              if (p && typeof p.then === 'function') {
+                p.then(resolve).catch(() => resolve(null));
+              }
+            } catch (e) {
+              resolve(null);
+            }
+          });
+        })
+        .then((decoded) => {
+          if (decoded) this._sfxBuffers[key] = decoded;
+        })
+        .catch(() => {})
+        .finally(() => {
+          this._sfxLoading[key] = false;
+        });
+    }
+
+    _preloadAllWebAudioSfx() {
+      if (!this._canFetchBuffers) return;
+      const keys = Object.keys(this._sfxSpecs);
+      for (let i = 0; i < keys.length; i++) {
+        this._loadWebAudioSfxBuffer(keys[i]);
+      }
+    }
+
+    unlock() {
+      const ctx = this._ensureSynthCtx();
+      if (ctx && ctx.state === 'suspended') {
+        try {
+          ctx.resume().catch(() => {});
+        } catch (e) {}
+      }
+      this._preloadAllWebAudioSfx();
+
+      if (this.unlocked) return;
+      this.unlocked = true;
 
       if (!this.musicMuted && this.currentTrackKey) {
         this.playMusic(this.currentTrackKey, true);
@@ -147,10 +226,8 @@
       this.currentTrackKey = key;
       if (this.musicMuted) return;
 
-      try {
-        const AudioCtx = global.AudioContext || global.webkitAudioContext;
-        if (AudioCtx && !this.synthCtx) this.synthCtx = new AudioCtx();
-      } catch (e) {}
+      this._ensureSynthCtx();
+      this._ensureTrackLoaded(target);
 
       target.muted = false;
       target.volume = target._baseVolume * (this._ducked ? 0.35 : 1.0);
@@ -161,6 +238,7 @@
           if (this.synthCtx && this.synthCtx.state === 'suspended') {
             this.synthCtx.resume().catch(() => {});
           }
+          this._preloadAllWebAudioSfx();
         }).catch(() => {
           // Browser held autoplay until first interaction — unlock silently on first gesture!
           if (!this._autoplayGestureBound) {
@@ -179,6 +257,7 @@
         });
       } else {
         this.unlocked = true;
+        this._preloadAllWebAudioSfx();
       }
     }
 
@@ -277,10 +356,11 @@
 
       const duckMult = this._ducked ? 0.35 : 1.0;
       const targetVol = target._baseVolume * duckMult;
+      this._ensureTrackLoaded(target);
       target.muted = this.musicMuted;
 
-      // Silky 320ms crossfade between tracks!
-      if (prevTrack && !prevTrack.paused) {
+      // Silky 320ms crossfade on desktop/Android; instant zero-timer swap on iOS (where HTMLAudio volume is hardware-controlled)!
+      if (prevTrack && !prevTrack.paused && !this._isIOS) {
         const startPrevVol = prevTrack.volume;
         target.volume = 0.01;
         const p = target.play();
@@ -329,17 +409,57 @@
     playSfx(key, opts) {
       if (this.sfxMuted) return;
       if (!this.unlocked && !(opts && opts.allowPreUnlock)) return;
-      const pool = this.pools[key];
-      if (!pool) return;
+      const spec = this._sfxSpecs[key];
+      if (!spec) return;
 
+      // Debounce rapid-fire SFX so 20 overlapping coins/footsteps never spike mobile audio!
+      const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const minGap = spec.minGapMs || 35;
+      if (this._lastSfxTime[key] && nowMs - this._lastSfxTime[key] < minGap) {
+        return;
+      }
+      this._lastSfxTime[key] = nowMs;
+
+      const vol = opts && opts.volume != null ? opts.volume : spec.volume;
+      const rate = opts && opts.rate != null ? opts.rate : 1.0;
+
+      // FAST PATH (iOS / Mobile / Web): Zero-latency Web Audio API AudioBufferSourceNode!
+      // Eliminates main-thread CoreAudio/HTMLAudioElement stalls completely!
+      const buf = this._sfxBuffers[key];
+      if (buf && this.synthCtx) {
+        try {
+          const ctx = this.synthCtx;
+          if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+          const srcNode = ctx.createBufferSource();
+          const gainNode = ctx.createGain();
+          srcNode.buffer = buf;
+          srcNode.playbackRate.value = Math.max(0.5, Math.min(2.0, rate));
+          gainNode.gain.value = Math.max(0, Math.min(1, vol));
+          srcNode.connect(gainNode);
+          gainNode.connect(ctx.destination);
+          srcNode.start(0);
+          return;
+        } catch (e) {}
+      }
+
+      // Kick off async Web Audio decode if running over HTTP(S)
+      if (this._canFetchBuffers) {
+        this._loadWebAudioSfxBuffer(key);
+        // On iOS, never stall the main render thread with HTMLAudioElement SFX while Web Audio decodes!
+        if (this._isIOS) return;
+      }
+
+      // Fallback for file:// (local index.html without HTTP server)
+      const pool = this._getOrCreatePool(key);
+      if (!pool) return;
       const audio = pool.items[pool.index];
       pool.index = (pool.index + 1) % pool.items.length;
 
       try {
         audio.pause();
         audio.currentTime = 0;
-        audio.volume = opts && opts.volume != null ? opts.volume : pool.baseVolume;
-        audio.playbackRate = opts && opts.rate != null ? opts.rate : 1.0;
+        audio.volume = vol;
+        audio.playbackRate = rate;
         audio.muted = this.sfxMuted;
         const p = audio.play();
         if (p && typeof p.then === 'function') {

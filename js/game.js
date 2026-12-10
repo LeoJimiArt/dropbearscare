@@ -20,7 +20,10 @@
   class DropBearGame {
     constructor(canvas, uiRefs) {
       this.canvas = canvas;
-      this.ctx = canvas.getContext('2d');
+      this.ctx =
+        canvas.getContext('2d', { alpha: false, desynchronized: true }) ||
+        canvas.getContext('2d', { alpha: false }) ||
+        canvas.getContext('2d');
       this.ui = uiRefs || {};
 
       this.cfg = global.DBS.CONFIG;
@@ -65,9 +68,50 @@
       this.controlsMethod = this._resolveInitialControlMethod();
       this.hitRegions = [];
       this._lastFrameTs = 0;
+      this._boundLoop = (ts) => this._loop(ts);
+      this._capTo60Hz =
+        'ontouchstart' in window ||
+        (navigator.maxTouchPoints && navigator.maxTouchPoints > 0);
 
       this._bindCanvasClicks();
       this._bindUiButtons();
+      this._bindVisibilityLifecycle();
+    }
+
+    _bindVisibilityLifecycle() {
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          if (this.state === STATE.GAME) {
+            this.state = STATE.PAUSED;
+            this.pausedByControls = false;
+            this.audio.duckMusic(true);
+            this._syncExternalHud();
+          }
+          if (this.audio && this.audio.tracks) {
+            Object.values(this.audio.tracks).forEach((t) => {
+              try {
+                if (!t.paused) {
+                  t._resumeOnVisible = true;
+                  t.pause();
+                }
+              } catch (e) {}
+            });
+          }
+        } else {
+          this._lastFrameTs = performance.now();
+          if (this.audio && !this.audio.musicMuted && this.audio.tracks) {
+            Object.values(this.audio.tracks).forEach((t) => {
+              if (t._resumeOnVisible) {
+                t._resumeOnVisible = false;
+                try {
+                  const p = t.play();
+                  if (p && typeof p.catch === 'function') p.catch(() => {});
+                } catch (e) {}
+              }
+            });
+          }
+        }
+      });
     }
 
     init() {
@@ -86,7 +130,7 @@
         }
         this._syncExternalHud();
         this._lastFrameTs = performance.now();
-        requestAnimationFrame((ts) => this._loop(ts));
+        requestAnimationFrame(this._boundLoop);
       });
     }
 
@@ -1270,9 +1314,21 @@
     }
 
     _loop(ts) {
-      const rawDt = (ts - this._lastFrameTs) / 1000;
+      requestAnimationFrame(this._boundLoop);
+      if (document.hidden) {
+        this._lastFrameTs = ts;
+        return;
+      }
+
+      const elapsedMs = ts - this._lastFrameTs;
+      // On 120Hz ProMotion mobile screens (e.g. iPhone 16 Pro), lock cleanly to every 2nd VSync (60 FPS)
+      // so GPU & battery stay cool with silky frame pacing and zero dropped inputs!
+      if (this._capTo60Hz && elapsedMs > 0 && elapsedMs < 14.8) {
+        return;
+      }
+
       this._lastFrameTs = ts;
-      const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
+      const dt = Math.min(Math.max(elapsedMs / 1000, 0.001), 0.05);
 
       this.appTime += dt;
       const inp = this.input.update();
@@ -1307,7 +1363,6 @@
       }
 
       this._render();
-      requestAnimationFrame((nextTs) => this._loop(nextTs));
     }
 
     _updateState(dt, inp) {
@@ -1423,11 +1478,12 @@
       ctx.save();
       ctx.globalAlpha = alpha;
       if (img) {
-        if (!customBg && stage.fallbackFilter) {
-          ctx.filter = stage.fallbackFilter;
-        }
         ctx.drawImage(img, 0, 0, W, H);
-        ctx.filter = 'none';
+        if (!customBg && stage.fallbackFilter) {
+          // Fast atmospheric dusk/night wash instead of expensive per-frame ctx.filter!
+          ctx.fillStyle = stage.ambientTint || 'rgba(180, 68, 22, 0.24)';
+          ctx.fillRect(0, 0, W, H);
+        }
       } else {
         ctx.fillStyle = '#1b3019';
         ctx.fillRect(0, 0, W, H);
@@ -1444,20 +1500,27 @@
       const eyes = this.cfg.SIGN_EYES;
       const mode = this.getModeConfig();
       const eyeg = Math.min(10, scoreValue / 25);
-      const size = eyes.baseSize + eyeg;
+      const size = Math.round(eyes.baseSize + eyeg);
       const hue = Math.max(0, 80 - scoreValue);
-
-      ctx.save();
-      ctx.fillStyle =
+      const col =
         mode.id === 'classic'
           ? `hsl(${hue}, 92%, 52%)`
           : stage && stage.eyeColor
           ? stage.eyeColor
           : `hsl(${hue}, 92%, 52%)`;
-      ctx.shadowColor = ctx.fillStyle;
-      ctx.shadowBlur = 8;
-      ctx.fillRect(Math.round(eyes.leftX), Math.round(eyes.y), Math.round(size), Math.round(size));
-      ctx.fillRect(Math.round(eyes.rightX), Math.round(eyes.y), Math.round(size), Math.round(size));
+      const lx = Math.round(eyes.leftX);
+      const rx = Math.round(eyes.rightX);
+      const ey = Math.round(eyes.y);
+
+      ctx.save();
+      ctx.fillStyle = col;
+      // Fast 2-layer pixel glow instead of slow iOS ctx.shadowBlur!
+      ctx.globalAlpha = 0.32;
+      ctx.fillRect(lx - 3, ey - 3, size + 6, size + 6);
+      ctx.fillRect(rx - 3, ey - 3, size + 6, size + 6);
+      ctx.globalAlpha = 1;
+      ctx.fillRect(lx, ey, size, size);
+      ctx.fillRect(rx, ey, size, size);
       ctx.restore();
     }
 
@@ -1529,14 +1592,16 @@
 
       this.effects.drawAmbient(ctx, this.cfg.STAGES[0]);
 
-      // 2. Warning sign eyes snap open at t=0.45s!
+      // 2. Warning sign eyes snap open at t=0.45s! (Fast 2-layer glow, zero shadowBlur!)
       if (t > 0.45) {
         const blink = t < 0.75 && Math.floor(t * 20) % 2 === 0;
         if (!blink) {
           ctx.save();
           ctx.fillStyle = t > 1.32 ? '#ff2b1a' : '#ffe033';
-          ctx.shadowColor = ctx.fillStyle;
-          ctx.shadowBlur = 10;
+          ctx.globalAlpha = 0.34;
+          ctx.fillRect(8, 423, 13, 13);
+          ctx.fillRect(31, 423, 13, 13);
+          ctx.globalAlpha = 1;
           ctx.fillRect(11, 426, 7, 7);
           ctx.fillRect(34, 426, 7, 7);
           ctx.restore();
@@ -1765,11 +1830,10 @@
 
       if (storyFocused) {
         ctx.save();
-        ctx.shadowColor = 'rgba(255, 210, 43, 0.38)';
-        ctx.shadowBlur = 20;
-        this._roundRectPath(ctx, cardX, stY, cardW, stH, 12);
-        ctx.fillStyle = 'rgba(14, 38, 32, 0.96)';
-        ctx.fill();
+        this._roundRectPath(ctx, cardX - 3, stY - 3, cardW + 6, stH + 6, 15);
+        ctx.strokeStyle = 'rgba(255, 210, 43, 0.32)';
+        ctx.lineWidth = 4;
+        ctx.stroke();
         ctx.restore();
       }
 
@@ -2369,17 +2433,17 @@
           ctx.drawImage(flyBear, Math.round(flyX - 28), Math.round(y + 22 + Math.sin(t * 6) * 5), 56, 36);
         }
       } else {
-        // Vertical bush diorama (aspect-correct cover-crop so trees never squash!)
+        // Vertical bush diorama (aspect-correct cover-crop, zero ctx.filter CPU stall!)
         const bg = this.assets.get('bgDay');
         if (bg && bg.naturalWidth > 0) {
-          if (mode.id === 'overdrive') {
-            ctx.filter = 'sepia(0.32) hue-rotate(-20deg) saturate(1.4) brightness(0.75)';
-          }
           const srcW = bg.naturalWidth;
           const srcH = Math.min(bg.naturalHeight, Math.round(srcW * (h / w)));
           const srcY = Math.round((bg.naturalHeight - srcH) * 0.72);
           ctx.drawImage(bg, 0, srcY, srcW, srcH, x, y, w, h);
-          ctx.filter = 'none';
+          if (mode.id === 'overdrive') {
+            ctx.fillStyle = 'rgba(195, 58, 18, 0.34)';
+            ctx.fillRect(x, y, w, h);
+          }
         }
 
         // Falling drop bear preview

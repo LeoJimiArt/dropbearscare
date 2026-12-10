@@ -1,0 +1,19 @@
+{
+  "name": "Drop Bear Scare 2.0",
+  "short_name": "Drop Bear",
+  "description": "Retro 16-bit Australian bush arcade & platformer adventure — playable on mobile, tablet, and desktop.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#080e0a",
+  "theme_color": "#080e0a",
+  "icons": [
+    {
+      "src": "thumb.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
