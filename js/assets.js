@@ -231,7 +231,8 @@
       subtitle: 'ORIGINAL SILHOUETTE',
       accent: '#ffd22b',
       previewKey: 'playerIdle',
-      runPreviewKey: 'runPlayer1'
+      runPreviewKey: 'runPlayer1',
+      unlockHint: 'STARTER HERO'
     },
     {
       id: 'ranger',
@@ -239,7 +240,8 @@
       subtitle: 'OUTBACK HAT HERO',
       accent: '#42e66a',
       previewKey: 'ranger_playerIdle',
-      runPreviewKey: 'ranger_runPlayer1'
+      runPreviewKey: 'ranger_runPlayer1',
+      unlockHint: 'CLEAR 1-2 OR SCORE 50+'
     },
     {
       id: 'bigfoot',
@@ -247,7 +249,8 @@
       subtitle: 'OUTBACK SASQUATCH',
       accent: '#e08b46',
       previewKey: 'bigfoot_playerIdle',
-      runPreviewKey: 'bigfoot_runPlayer1'
+      runPreviewKey: 'bigfoot_runPlayer1',
+      unlockHint: 'CLEAR 1-5 OR SCORE 120+'
     }
   ];
 
@@ -277,6 +280,7 @@
   ]);
 
   const CHAR_STORAGE_KEY = 'dropbear_character_v1';
+  const CHAR_UNLOCK_STORAGE_KEY = 'dropbear_char_unlocks_v1';
 
   class AssetManager {
     constructor() {
@@ -284,7 +288,66 @@
       this.loadedCount = 0;
       this.totalCount = 0;
       this.ready = false;
+      this.unlockedCharacters = this._loadUnlockedCharacters();
       this.activeCharacter = this._loadCharacterId();
+      if (!this.isCharacterUnlocked(this.activeCharacter)) {
+        this.activeCharacter = 'classic';
+      }
+    }
+
+    _loadUnlockedCharacters() {
+      const set = { classic: true };
+      try {
+        const raw = localStorage.getItem(CHAR_UNLOCK_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            parsed.forEach((id) => {
+              if (CHARACTERS.some((c) => c.id === id)) set[id] = true;
+            });
+          } else if (parsed && typeof parsed === 'object') {
+            Object.keys(parsed).forEach((id) => {
+              if (parsed[id] && CHARACTERS.some((c) => c.id === id)) set[id] = true;
+            });
+          }
+        }
+      } catch (e) {}
+      return set;
+    }
+
+    _saveUnlockedCharacters() {
+      try {
+        localStorage.setItem(CHAR_UNLOCK_STORAGE_KEY, JSON.stringify(Object.keys(this.unlockedCharacters)));
+      } catch (e) {}
+    }
+
+    isCharacterUnlocked(id) {
+      if (id === 'classic') return true;
+      return !!(this.unlockedCharacters && this.unlockedCharacters[id]);
+    }
+
+    unlockCharacter(id) {
+      if (!CHARACTERS.some((c) => c.id === id)) return false;
+      const wasUnlocked = this.isCharacterUnlocked(id);
+      this.unlockedCharacters[id] = true;
+      this._saveUnlockedCharacters();
+      return !wasUnlocked;
+    }
+
+    unlockAllCharacters() {
+      CHARACTERS.forEach((c) => {
+        this.unlockedCharacters[c.id] = true;
+      });
+      this._saveUnlockedCharacters();
+    }
+
+    resetCharacterProgress() {
+      this.unlockedCharacters = { classic: true };
+      this.activeCharacter = 'classic';
+      try {
+        localStorage.removeItem(CHAR_STORAGE_KEY);
+        localStorage.removeItem(CHAR_UNLOCK_STORAGE_KEY);
+      } catch (e) {}
     }
 
     _loadCharacterId() {
@@ -305,7 +368,7 @@
 
     setCharacter(id) {
       const found = CHARACTERS.find((c) => c.id === id);
-      if (!found) return this.activeCharacter;
+      if (!found || !this.isCharacterUnlocked(found.id)) return this.activeCharacter;
       this.activeCharacter = found.id;
       try {
         localStorage.setItem(CHAR_STORAGE_KEY, found.id);
@@ -314,9 +377,11 @@
     }
 
     cycleCharacter(delta) {
-      const idx = CHARACTERS.findIndex((c) => c.id === this.activeCharacter);
-      const nextIdx = (idx + (delta || 1) + CHARACTERS.length) % CHARACTERS.length;
-      return this.setCharacter(CHARACTERS[nextIdx].id);
+      const unlocked = CHARACTERS.filter((c) => this.isCharacterUnlocked(c.id));
+      if (unlocked.length <= 1) return this.activeCharacter;
+      const idx = unlocked.findIndex((c) => c.id === this.activeCharacter);
+      const nextIdx = (idx + (delta || 1) + unlocked.length) % unlocked.length;
+      return this.setCharacter(unlocked[nextIdx].id);
     }
 
     loadAll() {

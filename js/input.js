@@ -31,6 +31,7 @@
         summon: false,
         jump: false,
         duck: false,
+        dash: false,
         dragging: false,
         dragTargetX: null,
         activePointerId: null
@@ -39,6 +40,7 @@
         confirm: false,
         back: false,
         jump: false,
+        dash: false,
         any: false
       };
 
@@ -104,11 +106,24 @@
       }
     }
 
+    _isTypingTarget(el) {
+      if (!el) return false;
+      const tag = (el.tagName || '').toUpperCase();
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!el.isContentEditable;
+    }
+
     _bindKeyboard() {
       window.addEventListener(
         'keydown',
         (e) => {
           const code = e.code || e.key;
+          if (this._isTypingTarget(e.target) || this._isTypingTarget(document.activeElement)) {
+            // Let text inputs (e.g. Settings Enter Code) handle all typing cleanly!
+            if (code === 'Escape') {
+              this.justPressedKeys[code] = true;
+            }
+            return;
+          }
           if (
             ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', ' '].includes(code) ||
             ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(e.key)
@@ -219,6 +234,7 @@
           if (action === 'left') this._registerDirectionTap(-1);
           if (action === 'right') this._registerDirectionTap(1);
           if (action === 'jump') this.touchJustPressed.jump = true;
+          if (action === 'dash') this.touchJustPressed.dash = true;
         }
         this.touch[action] = true;
       };
@@ -296,6 +312,7 @@
       let padConfirmJust = false;
       let padBackJust = false;
       let padPauseJust = false;
+      let padControlsJust = false;
       let padModePrevJust = false;
       let padModeNextJust = false;
       let padLeftJust = false;
@@ -353,14 +370,19 @@
           this.lastDevice = 'gamepad';
         }
 
+        // Optimised for PS5 DualSense Standard Gamepad Mapping:
+        //  0=✕ Cross (Jump/Confirm) | 1=○ Circle (Slide/Duck/Back) | 2=□ Square (Dash/Summon)
+        //  3=△ Triangle (Summon)    | 4=L1, 5=R1, 7=R2 (Dash)      | 6=L2 (Slide/Duck)
+        //  8=Create (Back)          | 9=Options (Pause)             | 17=Touchpad (Controls)
         padSummon = isDown(2) || isDown(3) || isDown(5) || isDown(7) || isDown(12);
-        padJumpHeld = isDown(0) || isDown(2) || isDown(12);
-        padJumpJust = just(0) || just(2) || just(12);
-        padDuckHeld = isDown(1) || isDown(13) || axY > 0.55;
-        padDashJust = just(4) || just(5) || just(7);
+        padJumpHeld = isDown(0) || isDown(12);
+        padJumpJust = just(0) || just(12);
+        padDuckHeld = isDown(1) || isDown(6) || isDown(13) || axY > 0.55;
+        padDashJust = just(2) || just(4) || just(5) || just(7);
         padConfirmJust = just(0) || just(9);
         padBackJust = just(1) || just(8);
         padPauseJust = just(9);
+        padControlsJust = just(17);
 
         const stickUpJust = axY < -0.55 && this.prevAxisY >= -0.55;
         const stickDownJust = axY > 0.55 && this.prevAxisY <= 0.55;
@@ -407,13 +429,13 @@
 
       s.miniDashDir = this._pendingMiniDashDir;
       this._pendingMiniDashDir = 0;
-      s.dashPressed = kbDashJust || padDashJust;
+      s.dashPressed = kbDashJust || this.touchJustPressed.dash || padDashJust;
 
       s.confirmPressed = kbConfirmJust || this.touchJustPressed.confirm || padConfirmJust;
       s.backPressed = kbBackJust || this.touchJustPressed.back || padBackJust;
       s.pausePressed = kbPauseJust || padPauseJust;
       s.mutePressed = kbMuteJust;
-      s.controlsPressed = kbControlsJust;
+      s.controlsPressed = kbControlsJust || padControlsJust;
       s.modePrevPressed = kbModePrevJust || padModePrevJust;
       s.modeNextPressed = kbModeNextJust || padModeNextJust;
       s.anyPressed = kbAnyJust || this.touchJustPressed.any || padAnyJust;
@@ -424,6 +446,7 @@
       this.touchJustPressed.confirm = false;
       this.touchJustPressed.back = false;
       this.touchJustPressed.jump = false;
+      this.touchJustPressed.dash = false;
       this.touchJustPressed.any = false;
 
       return s;

@@ -12,9 +12,14 @@
 (function (global) {
   'use strict';
 
+  const AUDIO_STORAGE_KEY = 'dropbear_audio_v1';
+
   class AudioManager {
     constructor() {
-      this.muted = false;
+      const savedAudio = this._loadAudioPrefs();
+      this.musicMuted = !!savedAudio.musicMuted;
+      this.sfxMuted = !!savedAudio.sfxMuted;
+      this.muted = this.musicMuted && this.sfxMuted;
       this.unlocked = false;
       this.currentTrackKey = null;
 
@@ -51,6 +56,44 @@
       };
 
       this.synthCtx = null;
+      this._applyChannelMutes();
+    }
+
+    _loadAudioPrefs() {
+      try {
+        const raw = localStorage.getItem(AUDIO_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            return {
+              musicMuted: !!parsed.musicMuted,
+              sfxMuted: !!parsed.sfxMuted
+            };
+          }
+        }
+      } catch (e) {}
+      return { musicMuted: false, sfxMuted: false };
+    }
+
+    _saveAudioPrefs() {
+      try {
+        localStorage.setItem(
+          AUDIO_STORAGE_KEY,
+          JSON.stringify({ musicMuted: this.musicMuted, sfxMuted: this.sfxMuted })
+        );
+      } catch (e) {}
+    }
+
+    _applyChannelMutes() {
+      this.muted = this.musicMuted && this.sfxMuted;
+      Object.values(this.tracks).forEach((t) => {
+        t.muted = this.musicMuted;
+      });
+      Object.values(this.pools).forEach((p) => {
+        p.items.forEach((a) => {
+          a.muted = this.sfxMuted;
+        });
+      });
     }
 
     _createTrack(src, volume) {
@@ -88,28 +131,66 @@
         }
       } catch (e) {}
 
-      if (!this.muted && this.currentTrackKey) {
+      if (!this.musicMuted && this.currentTrackKey) {
         this.playMusic(this.currentTrackKey, true);
       }
     }
 
-    setMuted(muted) {
-      this.muted = !!muted;
-      Object.values(this.tracks).forEach((t) => {
-        t.muted = this.muted;
-      });
-      Object.values(this.pools).forEach((p) => {
-        p.items.forEach((a) => {
-          a.muted = this.muted;
+    setMusicMuted(muted) {
+      this.musicMuted = !!muted;
+      this._applyChannelMutes();
+      this._saveAudioPrefs();
+      if (this.musicMuted) {
+        if (this._fadeInterval) {
+          clearInterval(this._fadeInterval);
+          this._fadeInterval = null;
+        }
+        Object.values(this.tracks).forEach((t) => {
+          try {
+            t.pause();
+          } catch (e) {}
         });
-      });
-      if (!this.muted && this.unlocked && this.currentTrackKey) {
+      } else if (this.unlocked && this.currentTrackKey) {
+        this.playMusic(this.currentTrackKey, true);
+      }
+      return this.musicMuted;
+    }
+
+    toggleMusicMute() {
+      return this.setMusicMuted(!this.musicMuted);
+    }
+
+    setSfxMuted(muted) {
+      this.sfxMuted = !!muted;
+      this._applyChannelMutes();
+      this._saveAudioPrefs();
+      return this.sfxMuted;
+    }
+
+    toggleSfxMute() {
+      return this.setSfxMuted(!this.sfxMuted);
+    }
+
+    setMuted(muted) {
+      const m = !!muted;
+      this.musicMuted = m;
+      this.sfxMuted = m;
+      this._applyChannelMutes();
+      this._saveAudioPrefs();
+      if (m) {
+        Object.values(this.tracks).forEach((t) => {
+          try {
+            t.pause();
+          } catch (e) {}
+        });
+      } else if (this.unlocked && this.currentTrackKey) {
         this.playMusic(this.currentTrackKey, true);
       }
     }
 
     toggleMute() {
-      this.setMuted(!this.muted);
+      const next = !(this.musicMuted && this.sfxMuted);
+      this.setMuted(next);
       return this.muted;
     }
 
@@ -138,7 +219,7 @@
         }
       });
 
-      if (this.muted || !this.unlocked) {
+      if (this.musicMuted || !this.unlocked) {
         if (prevTrack) {
           try {
             prevTrack.pause();
@@ -150,7 +231,7 @@
 
       const duckMult = this._ducked ? 0.35 : 1.0;
       const targetVol = target._baseVolume * duckMult;
-      target.muted = this.muted;
+      target.muted = this.musicMuted;
 
       // Silky 320ms crossfade between tracks!
       if (prevTrack && !prevTrack.paused) {
@@ -200,7 +281,7 @@
     }
 
     playSfx(key, opts) {
-      if (this.muted || !this.unlocked) return;
+      if (this.sfxMuted || !this.unlocked) return;
       const pool = this.pools[key];
       if (!pool) return;
 
@@ -212,14 +293,14 @@
         audio.currentTime = 0;
         audio.volume = opts && opts.volume != null ? opts.volume : pool.baseVolume;
         audio.playbackRate = opts && opts.rate != null ? opts.rate : 1.0;
-        audio.muted = this.muted;
+        audio.muted = this.sfxMuted;
         const p = audio.play();
         if (p && typeof p.catch === 'function') p.catch(() => {});
       } catch (e) {}
     }
 
     playTone(type) {
-      if (this.muted || !this.unlocked) return;
+      if (this.sfxMuted || !this.unlocked) return;
       // Prefer rich dedicated WAV SFX when mapped!
       if (type === 'dash') {
         this.playSfx('dash');
@@ -289,7 +370,7 @@
 
     // Musical ascending pentatonic starlight chime for Starlight Stampede multi-colored coin chains!
     playStarNote(chainIndex, isRainbow) {
-      if (this.muted || !this.unlocked || !this.synthCtx) return;
+      if (this.sfxMuted || !this.unlocked || !this.synthCtx) return;
       try {
         const ctx = this.synthCtx;
         if (ctx.state === 'suspended') ctx.resume().catch(() => {});
@@ -317,7 +398,7 @@
 
     // Surreal N64 cosmic warble chime for Rainbow Mushroom & 3D Campfire Visions!
     playTripChime(visionIdx) {
-      if (this.muted || !this.unlocked || !this.synthCtx) return;
+      if (this.sfxMuted || !this.unlocked || !this.synthCtx) return;
       try {
         const ctx = this.synthCtx;
         if (ctx.state === 'suspended') ctx.resume().catch(() => {});

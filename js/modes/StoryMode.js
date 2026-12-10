@@ -154,18 +154,55 @@
             cleared: parsed.cleared || {},
             stars: parsed.stars || {},
             unlocked: parsed.unlocked || {},
+            totalCoins: Math.max(0, Number(parsed.totalCoins) || 0),
             seenIntro: !!parsed.seenIntro,
-            seenEnding: !!parsed.seenEnding
+            seenEnding: !!parsed.seenEnding,
+            adminUnlockAll: !!parsed.adminUnlockAll
           };
         }
       } catch (e) {}
-      return { cleared: {}, stars: {}, unlocked: {}, seenIntro: false, seenEnding: false };
+      return {
+        cleared: {},
+        stars: {},
+        unlocked: {},
+        totalCoins: 0,
+        seenIntro: false,
+        seenEnding: false,
+        adminUnlockAll: false
+      };
+    }
+
+    reloadProgressFromStorage() {
+      this.storyProgress = this._loadStoryProgress();
+      const cur = this._getNode(this.selectedNodeId);
+      if (!cur || !this._isNodeUnlocked(cur)) {
+        this.selectedNodeId = '1-1';
+        const first = this._getNode('1-1');
+        this.walkerX = first.x;
+        this.walkerY = first.y;
+      }
+    }
+
+    unlockAllAdmin() {
+      this.storyProgress.adminUnlockAll = true;
+      this.storyProgress.unlocked = this.storyProgress.unlocked || {};
+      const nodes = this.world && Array.isArray(this.world.nodes) ? this.world.nodes : [];
+      for (let i = 0; i < nodes.length; i++) {
+        this.storyProgress.unlocked[nodes[i].id] = true;
+      }
+      this._saveStoryProgress();
     }
 
     _isNodeUnlocked(node) {
       if (!node) return false;
-      if (!node.requiresUnlock) return true;
-      return !!(this.storyProgress.unlocked && this.storyProgress.unlocked[node.id]);
+      if (this.storyProgress && this.storyProgress.adminUnlockAll) return true;
+      if (node.id === '1-1') return true;
+      if (this.storyProgress.unlocked && this.storyProgress.unlocked[node.id]) return true;
+      if (node.requiresUnlock) return false;
+      if (node.unlockAfter) {
+        return !!(this.storyProgress.cleared && this.storyProgress.cleared[node.unlockAfter]);
+      }
+      return true;
     }
 
     _isNodePlayable(node) {
@@ -367,9 +404,13 @@
       if (!this._isNodePlayable(node)) {
         this.game.audio.playTone('ui');
         if (node.requiresUnlock && !this._isNodeUnlocked(node)) {
-          this.game.effects.showBanner('SECRET LEVEL LOCKED', 'CLIMB ABOVE THE BOULDER RUN IN 1-3!', 2.3);
+          this.game.effects.showBanner('SECRET LEVEL LOCKED', 'FIND THE ROCKET PORTAL IN 1-3!', 2.3);
+        } else if (node.unlockAfter && !this._isNodeUnlocked(node)) {
+          const prereq = this._getNode(node.unlockAfter);
+          const pCode = (prereq && prereq.code) || node.unlockAfter;
+          this.game.effects.showBanner('STAGE LOCKED', `CLEAR ${pCode} TO UNLOCK ${node.code}!`, 2.2);
         } else {
-          this.game.effects.showBanner(node.code + ' PLANNED', 'TRY 1-1 TO 1-7, 1-★ OR B1!', 2.0);
+          this.game.effects.showBanner(node.code + ' LOCKED', 'PROGRESS THROUGH STORY MODE!', 2.0);
         }
         return;
       }
@@ -742,6 +783,26 @@
     }
 
     _onLevelCleared(node, res) {
+      this.storyProgress.cleared[node.id] = true;
+      const prevStars = this.storyProgress.stars[node.id] || [false, false, false];
+      this.storyProgress.stars[node.id] = [
+        prevStars[0] || res.stars[0],
+        prevStars[1] || res.stars[1],
+        prevStars[2] || res.stars[2]
+      ];
+      this.storyProgress.totalCoins = (this.storyProgress.totalCoins || 0) + (res.coins || 0);
+
+      // Check automatic Hero Unlocks from Story progression!
+      const totalStars = this._countTotalStars();
+      if (this.game && this.game.assets && typeof this.game.assets.unlockCharacter === 'function') {
+        if ((node.id === '1-2' || totalStars >= 6) && this.game.assets.unlockCharacter('ranger')) {
+          this.game.effects.showBanner('NEW HERO UNLOCKED!', 'RANGER IS NOW PLAYABLE!', 2.6);
+        }
+        if ((node.id === '1-5' || totalStars >= 15) && this.game.assets.unlockCharacter('bigfoot')) {
+          this.game.effects.showBanner('NEW HERO UNLOCKED!', 'BIGFOOT IS NOW PLAYABLE!', 2.6);
+        }
+      }
+
       const nextNode = this._getNextPlayableNode(node);
       this.clearResult = {
         node: node,
@@ -758,13 +819,6 @@
         res.stars.filter(Boolean).length * 50 +
         (res.closeCalls || 0) * 15;
 
-      this.storyProgress.cleared[node.id] = true;
-      const prevStars = this.storyProgress.stars[node.id] || [false, false, false];
-      this.storyProgress.stars[node.id] = [
-        prevStars[0] || res.stars[0],
-        prevStars[1] || res.stars[1],
-        prevStars[2] || res.stars[2]
-      ];
       if (this.clearResult.isFinalBoss) {
         this.storyProgress.seenEnding = true;
         this._saveStoryProgress();
@@ -2101,29 +2155,34 @@
         for (let ci = 0; ci < chars.length; ci++) {
           const ch = chars[ci];
           const sx = sStart + ci * (sW + sGap);
-          const isSel = ch.id === activeCharId;
+          const isUnlockedHero =
+            !this.game.assets.isCharacterUnlocked || this.game.assets.isCharacterUnlocked(ch.id);
+          const isSel = isUnlockedHero && ch.id === activeCharId;
 
           this._roundRectPath(ctx, sx, sY, sW, sH, 7);
-          ctx.fillStyle = isSel ? '#1f5730' : '#e7d9b5';
+          ctx.fillStyle = isSel ? '#1f5730' : isUnlockedHero ? '#e7d9b5' : '#cfc3a6';
           ctx.fill();
-          ctx.strokeStyle = isSel ? ch.accent : '#a88c5d';
+          ctx.strokeStyle = isSel ? ch.accent : isUnlockedHero ? '#a88c5d' : '#8a7c64';
           ctx.lineWidth = isSel ? 2.2 : 1.2;
           ctx.stroke();
 
           const prevSpr = this.game.assets.getRaw ? this.game.assets.getRaw(ch.previewKey) : null;
           if (prevSpr) {
+            ctx.save();
+            if (!isUnlockedHero) ctx.globalAlpha = 0.32;
             ctx.drawImage(prevSpr, sx + 4, sY + 2, 18, 30);
+            ctx.restore();
           }
 
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
           ctx.font = '6px "PressStart2P", monospace';
-          ctx.fillStyle = isSel ? '#fff9df' : '#4a351c';
+          ctx.fillStyle = isSel ? '#fff9df' : isUnlockedHero ? '#4a351c' : '#706554';
           ctx.fillText(ch.name, sx + 24, sY + 13);
 
           ctx.font = '5.5px "PressStart2P", monospace';
-          ctx.fillStyle = isSel ? ch.accent : '#7a6140';
-          ctx.fillText(isSel ? '★ ON' : 'PICK', sx + 24, sY + 25);
+          ctx.fillStyle = isSel ? ch.accent : isUnlockedHero ? '#7a6140' : '#8a4a38';
+          ctx.fillText(isSel ? '★ ON' : isUnlockedHero ? 'PICK' : 'LOCKED', sx + 24, sY + 25);
 
           const chId = ch.id;
           this.game.hitRegions.push({
@@ -2150,6 +2209,7 @@
         const edge = this.world.paths[i];
         const a = this._getNode(edge.from);
         const b = this._getNode(edge.to);
+        const pathUnlocked = this._isNodeUnlocked(a) && this._isNodeUnlocked(b);
         const mx = (a.x + b.x) / 2;
         const my = (a.y + b.y) / 2 + (i % 2 === 0 ? -12 : 12);
 
@@ -2159,16 +2219,26 @@
         ctx.quadraticCurveTo(mx, my, b.x, b.y);
         ctx.lineWidth = edge.secret ? 7 : 10;
         ctx.setLineDash([]);
-        ctx.strokeStyle = edge.secret ? 'rgba(64, 24, 96, 0.75)' : 'rgba(72, 42, 18, 0.72)';
+        ctx.strokeStyle = pathUnlocked
+          ? edge.secret
+            ? 'rgba(64, 24, 96, 0.75)'
+            : 'rgba(72, 42, 18, 0.72)'
+          : 'rgba(28, 32, 28, 0.45)';
         ctx.stroke();
 
-        // Bright sunlit track fill
+        // Bright sunlit track fill (dimmed dashed trail for still-locked frontiers!)
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.quadraticCurveTo(mx, my, b.x, b.y);
         ctx.lineWidth = edge.secret ? 3.5 : 5.5;
-        ctx.setLineDash(edge.secret ? [6, 6] : edge.bonus ? [9, 5] : []);
-        ctx.strokeStyle = edge.secret ? '#e5b8ff' : edge.bonus ? '#ffe14d' : '#fff0c2';
+        ctx.setLineDash(!pathUnlocked ? [5, 7] : edge.secret ? [6, 6] : edge.bonus ? [9, 5] : []);
+        ctx.strokeStyle = !pathUnlocked
+          ? 'rgba(170, 176, 165, 0.55)'
+          : edge.secret
+          ? '#e5b8ff'
+          : edge.bonus
+          ? '#ffe14d'
+          : '#fff0c2';
         ctx.stroke();
       }
       ctx.restore();
@@ -2226,34 +2296,34 @@
           ctx.stroke();
         }
 
-        // Distinct vibrant pin fill per level type!
-        // Normal stages: Gold -> Emerald when cleared. Non-normal stages keep their signature colors!
-        ctx.fillStyle =
-          n.type === 'boss'
-            ? '#d61f2c'
-            : isSpaceNode && !isUnlocked
+        // Distinct vibrant pin fill per level type (locked stages show dimmed slate + mini padlock!)
+        ctx.fillStyle = !isUnlocked
+          ? isSpaceNode
             ? '#472087'
-            : isSpaceNode && isUnlocked
-            ? '#a83bf2'
-            : isStarlightNode
-            ? '#18b6f2'
-            : n.type === 'bonus'
-            ? '#ff7b19'
-            : n.type === 'secret'
-            ? '#9b4dff'
-            : n.type === 'fortress'
-            ? '#d96b1f'
-            : cleared
-            ? '#2fd65b'
-            : isPlayableNow
-            ? '#ffd22b'
-            : '#2f6e49';
+            : '#4a544d'
+          : n.type === 'boss'
+          ? '#d61f2c'
+          : isSpaceNode
+          ? '#a83bf2'
+          : isStarlightNode
+          ? '#18b6f2'
+          : n.type === 'bonus'
+          ? '#ff7b19'
+          : n.type === 'secret'
+          ? '#9b4dff'
+          : n.type === 'fortress'
+          ? '#d96b1f'
+          : cleared
+          ? '#2fd65b'
+          : isPlayableNow
+          ? '#ffd22b'
+          : '#2f6e49';
         ctx.beginPath();
         ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
         ctx.fill();
 
         // Glossy top highlight crescent
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.30)';
+        ctx.fillStyle = isUnlocked ? 'rgba(255, 255, 255, 0.30)' : 'rgba(255, 255, 255, 0.12)';
         ctx.beginPath();
         ctx.arc(n.x - 3, n.y - 4, r * 0.55, 0, Math.PI * 2);
         ctx.fill();
@@ -2264,6 +2334,22 @@
         ctx.beginPath();
         ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
         ctx.stroke();
+
+        // Tiny crisp padlock badge at top-right of locked standard/bonus stages!
+        if (!isUnlocked && !n.lockedCode) {
+          const lx = n.x + r - 3;
+          const ly = n.y - r + 1;
+          ctx.strokeStyle = '#d4d9d5';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(lx, ly - 2, 3.5, Math.PI, 0);
+          ctx.stroke();
+          ctx.fillStyle = '#252b27';
+          ctx.fillRect(lx - 5, ly - 1, 10, 8);
+          ctx.strokeStyle = '#ffd22b';
+          ctx.lineWidth = 1.2;
+          ctx.strokeRect(lx - 5, ly - 1, 10, 8);
+        }
 
         // Tiny Gold Crown above Boss Node 1-8!
         if (n.type === 'boss') {
@@ -2306,6 +2392,8 @@
         ctx.fillStyle =
           !isUnlocked && n.lockedCode
             ? '#ffd22b'
+            : !isUnlocked
+            ? '#c9d1cb'
             : n.type === 'boss'
             ? '#ffd22b'
             : isNonNormal
@@ -2425,10 +2513,32 @@
           48,
           '#4c2c85',
           '#26124d',
-          'FIND IN 1-3 (GO TO 1-3)',
+          'SECRET • FIND IN 1-3',
           '#ffd22b',
           9,
-          () => this._selectNode('1-3')
+          () => {
+            if (this._isNodeUnlocked(this._getNode('1-3'))) this._selectNode('1-3');
+            else this._launchSelectedLevel();
+          }
+        );
+      } else if (selected.unlockAfter && !selUnlocked) {
+        const prereq = this._getNode(selected.unlockAfter);
+        const pCode = (prereq && prereq.code) || selected.unlockAfter;
+        this._drawRoundedButton(
+          ctx,
+          cardX + 18,
+          btnY,
+          playW,
+          48,
+          '#4d5750',
+          '#262e29',
+          `LOCKED • CLEAR ${pCode} FIRST`,
+          '#e3ebe5',
+          9,
+          () => {
+            if (prereq && this._isNodeUnlocked(prereq)) this._selectNode(prereq.id);
+            else this._launchSelectedLevel();
+          }
         );
       } else {
         this._drawRoundedButton(
@@ -2439,7 +2549,7 @@
           48,
           '#d9ccb0',
           '#7a684b',
-          'PLANNED (GO TO 1-1)',
+          'LOCKED (GO TO 1-1)',
           '#3d3120',
           9.5,
           () => this._selectNode('1-1')

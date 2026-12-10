@@ -45,12 +45,16 @@
       this.introSlamTriggered = false;
       this.utilityOpen = false;
       this.controlsOpen = false;
+      this.settingsOpen = false;
       this.pausedByControls = false;
+      this.controlsMethod = 'keyboard';
+      this.controlsModeTab = 'story';
 
       this.newBestThisRun = false;
       this.beatWorldRecordThisRun = false;
 
       this.saveData = this._loadSave();
+      this.controlsMethod = this._resolveInitialControlMethod();
       this.hitRegions = [];
       this._lastFrameTs = 0;
 
@@ -78,17 +82,34 @@
       return (this.saveData.best && this.saveData.best[modeId]) || 0;
     }
 
+    _resolveInitialControlMethod() {
+      if (this.saveData && ['keyboard', 'touch', 'ps5'].includes(this.saveData.controlMethod)) {
+        return this.saveData.controlMethod;
+      }
+      const isTouch =
+        'ontouchstart' in window ||
+        (navigator.maxTouchPoints && navigator.maxTouchPoints > 0) ||
+        window.innerWidth <= 820;
+      return isTouch ? 'touch' : 'keyboard';
+    }
+
     _loadSave() {
       try {
         const raw = localStorage.getItem(this.cfg.STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && typeof parsed === 'object') {
-            return { best: parsed.best || {}, touchVisible: parsed.touchVisible };
+            return {
+              best: parsed.best || {},
+              totalCoins: Math.max(0, Number(parsed.totalCoins) || 0),
+              touchVisible: parsed.touchVisible,
+              controlMethod: parsed.controlMethod,
+              adminUnlockAll: !!parsed.adminUnlockAll
+            };
           }
         }
       } catch (e) {}
-      return { best: {} };
+      return { best: {}, totalCoins: 0, adminUnlockAll: false };
     }
 
     _saveProgress() {
@@ -99,7 +120,7 @@
 
     _bindCanvasClicks() {
       this.canvas.addEventListener('click', (e) => {
-        if (this.controlsOpen) return;
+        if (this.controlsOpen || this.settingsOpen) return;
         this.audio.unlock();
         const rect = this.canvas.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
@@ -128,10 +149,12 @@
       if (ui.btnSummon) this.input.bindTouchButton(ui.btnSummon, 'summon');
       if (ui.btnJump) this.input.bindTouchButton(ui.btnJump, 'jump');
       if (ui.btnDuck) this.input.bindTouchButton(ui.btnDuck, 'duck');
+      if (ui.btnDash) this.input.bindTouchButton(ui.btnDash, 'dash');
       if (ui.btnPlatLeft) this.input.bindTouchButton(ui.btnPlatLeft, 'left');
       if (ui.btnPlatRight) this.input.bindTouchButton(ui.btnPlatRight, 'right');
       if (ui.btnPlatJump) this.input.bindTouchButton(ui.btnPlatJump, 'jump');
       if (ui.btnPlatDuck) this.input.bindTouchButton(ui.btnPlatDuck, 'duck');
+      if (ui.btnPlatDash) this.input.bindTouchButton(ui.btnPlatDash, 'dash');
 
       // Floating fixed corner utility drawer (zero layout impact!)
       if (ui.btnUtilityToggle && ui.utilityDrawer) {
@@ -157,9 +180,8 @@
         ui.btnMute.addEventListener('click', () => {
           ui.btnMute.blur();
           this.audio.unlock();
-          const muted = this.audio.toggleMute();
-          ui.btnMute.textContent = muted ? 'SFX: OFF' : 'SFX: ON';
-          ui.btnMute.setAttribute('aria-pressed', String(muted));
+          this.audio.toggleMute();
+          this._syncAudioUi();
         });
       }
 
@@ -194,14 +216,100 @@
             this.setControlsModal(false);
           }
         });
-        const tabs = ui.controlsModal.querySelectorAll('[data-ctrl-tab]');
-        for (let i = 0; i < tabs.length; i++) {
-          tabs[i].addEventListener('click', () => {
-            tabs[i].blur();
-            this._selectControlsTab(tabs[i].getAttribute('data-ctrl-tab'));
+        const methodBtns = ui.controlsModal.querySelectorAll('[data-ctrl-method]');
+        for (let i = 0; i < methodBtns.length; i++) {
+          methodBtns[i].addEventListener('click', () => {
+            methodBtns[i].blur();
+            this._selectControlMethod(methodBtns[i].getAttribute('data-ctrl-method'), true);
             this.audio.playTone('ui');
           });
         }
+        const modeTabs = ui.controlsModal.querySelectorAll('[data-ctrl-mode]');
+        for (let i = 0; i < modeTabs.length; i++) {
+          modeTabs[i].addEventListener('click', () => {
+            modeTabs[i].blur();
+            this._selectControlsMode(modeTabs[i].getAttribute('data-ctrl-mode'));
+            this.audio.playTone('ui');
+          });
+        }
+      }
+
+      // Settings Icon Triggers (Top-Right FAB + Utility Drawer)
+      const openSettingsHandler = (btn) => {
+        if (!btn) return;
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          btn.blur();
+          this.audio.unlock();
+          this.setUtilityDrawer(false);
+          this.toggleSettingsModal();
+        });
+      };
+      openSettingsHandler(ui.btnSettingsFab);
+      openSettingsHandler(ui.btnSettings);
+
+      if (ui.btnSettingsClose) {
+        ui.btnSettingsClose.addEventListener('click', () => {
+          ui.btnSettingsClose.blur();
+          this.setSettingsModal(false);
+        });
+      }
+
+      if (ui.settingsModal) {
+        ui.settingsModal.addEventListener('click', (e) => {
+          if (e.target === ui.settingsModal) {
+            this.setSettingsModal(false);
+          }
+        });
+      }
+
+      if (ui.btnToggleMusic) {
+        ui.btnToggleMusic.addEventListener('click', () => {
+          ui.btnToggleMusic.blur();
+          this.audio.unlock();
+          this.audio.toggleMusicMute();
+          this._syncAudioUi();
+          this.audio.playTone('ui');
+        });
+      }
+
+      if (ui.btnToggleSfx) {
+        ui.btnToggleSfx.addEventListener('click', () => {
+          ui.btnToggleSfx.blur();
+          this.audio.unlock();
+          this.audio.toggleSfxMute();
+          this._syncAudioUi();
+          this.audio.playTone('ui');
+        });
+      }
+
+      if (ui.codeForm && ui.codeInput) {
+        ui.codeForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          this.audio.unlock();
+          this._applySecretCode(ui.codeInput.value);
+        });
+      }
+
+      if (ui.btnResetProgress) {
+        ui.btnResetProgress.addEventListener('click', () => {
+          ui.btnResetProgress.blur();
+          this._setResetConfirmState(true);
+          this.audio.playTone('ui');
+        });
+      }
+      if (ui.btnResetCancel) {
+        ui.btnResetCancel.addEventListener('click', () => {
+          ui.btnResetCancel.blur();
+          this._setResetConfirmState(false);
+          this.audio.playTone('ui');
+        });
+      }
+      if (ui.btnResetConfirm) {
+        ui.btnResetConfirm.addEventListener('click', () => {
+          ui.btnResetConfirm.blur();
+          this.resetAllProgress();
+        });
       }
 
       if (ui.btnTouchToggle && ui.touchDeck) {
@@ -210,25 +318,173 @@
           (navigator.maxTouchPoints && navigator.maxTouchPoints > 0) ||
           window.innerWidth <= 820;
 
-        let visible =
+        const initialVisible =
           typeof this.saveData.touchVisible === 'boolean'
             ? this.saveData.touchVisible
             : isTouchDevice;
 
-        const applyTouchVisibility = () => {
-          ui.touchDeck.classList.toggle('is-hidden', !visible);
-          ui.btnTouchToggle.textContent = visible ? 'TOUCH PAD: ON' : 'TOUCH PAD: OFF';
-        };
-
-        applyTouchVisibility();
+        this._applyTouchVisibility(initialVisible, false);
         ui.btnTouchToggle.addEventListener('click', () => {
           ui.btnTouchToggle.blur();
-          visible = !visible;
-          this.saveData.touchVisible = visible;
-          this._saveProgress();
-          applyTouchVisibility();
+          const currentlyVisible = !ui.touchDeck.classList.contains('is-hidden');
+          this._applyTouchVisibility(!currentlyVisible, true);
+          if (this.controlsOpen) this._renderControlsBindings();
         });
       }
+
+      this._syncAudioUi();
+    }
+
+    _applyTouchVisibility(visible, save) {
+      const ui = this.ui;
+      if (!ui.touchDeck) return;
+      ui.touchDeck.classList.toggle('is-hidden', !visible);
+      if (ui.btnTouchToggle) {
+        ui.btnTouchToggle.textContent = visible ? 'TOUCH PAD: ON' : 'TOUCH PAD: OFF';
+      }
+      if (save) {
+        this.saveData.touchVisible = !!visible;
+        this._saveProgress();
+      }
+    }
+
+    _syncAudioUi() {
+      const ui = this.ui;
+      const musicMuted = !!this.audio.musicMuted;
+      const sfxMuted = !!this.audio.sfxMuted;
+      if (ui.btnToggleMusic) {
+        ui.btnToggleMusic.textContent = musicMuted ? 'MUTED' : 'ON';
+        ui.btnToggleMusic.classList.toggle('is-muted', musicMuted);
+        ui.btnToggleMusic.setAttribute('aria-pressed', String(musicMuted));
+      }
+      if (ui.btnToggleSfx) {
+        ui.btnToggleSfx.textContent = sfxMuted ? 'MUTED' : 'ON';
+        ui.btnToggleSfx.classList.toggle('is-muted', sfxMuted);
+        ui.btnToggleSfx.setAttribute('aria-pressed', String(sfxMuted));
+      }
+      if (ui.btnMute) {
+        const allMuted = musicMuted && sfxMuted;
+        ui.btnMute.textContent = allMuted ? 'AUDIO: OFF' : musicMuted || sfxMuted ? 'AUDIO: PARTIAL' : 'AUDIO: ON';
+        ui.btnMute.setAttribute('aria-pressed', String(allMuted));
+      }
+    }
+
+    _setResetConfirmState(confirming) {
+      const ui = this.ui;
+      if (ui.resetActionRow) ui.resetActionRow.classList.toggle('is-hidden', !!confirming);
+      if (ui.resetConfirmRow) ui.resetConfirmRow.classList.toggle('is-hidden', !confirming);
+    }
+
+    _applySecretCode(rawCode) {
+      const code = String(rawCode || '').trim().toLowerCase();
+      const statusEl = this.ui && this.ui.codeStatus;
+      if (this.ui && this.ui.codeInput) {
+        this.ui.codeInput.value = '';
+        this.ui.codeInput.blur();
+      }
+      if (!code) {
+        if (statusEl) {
+          statusEl.textContent = 'ENTER A CODE FIRST.';
+          statusEl.className = 'code-status is-error';
+        }
+        return false;
+      }
+
+      if (code === 'leoadmin') {
+        // Unlock ALL Story Mode levels (including bonus & secret stages) + ALL Characters!
+        this.saveData.adminUnlockAll = true;
+        this._saveProgress();
+        if (this.assets && typeof this.assets.unlockAllCharacters === 'function') {
+          this.assets.unlockAllCharacters();
+        }
+        try {
+          const raw = localStorage.getItem('dropbear_story_w1_v1');
+          const prog = raw ? JSON.parse(raw) : {};
+          const unlocked = prog.unlocked || {};
+          const nodes = (global.DBS.WORLD_1 && global.DBS.WORLD_1.nodes) || [];
+          for (let i = 0; i < nodes.length; i++) {
+            unlocked[nodes[i].id] = true;
+          }
+          localStorage.setItem(
+            'dropbear_story_w1_v1',
+            JSON.stringify({
+              cleared: prog.cleared || {},
+              stars: prog.stars || {},
+              unlocked,
+              totalCoins: prog.totalCoins || 0,
+              seenIntro: !!prog.seenIntro,
+              seenEnding: !!prog.seenEnding,
+              adminUnlockAll: true
+            })
+          );
+        } catch (e) {}
+
+        if (this.activeController && typeof this.activeController.unlockAllAdmin === 'function') {
+          this.activeController.unlockAllAdmin();
+        }
+        this.audio.playSfx('star');
+        if (statusEl) {
+          statusEl.textContent = '★ LEOADMIN ACTIVE: ALL LEVELS & HEROES UNLOCKED!';
+          statusEl.className = 'code-status is-success';
+        }
+        this.effects.showBanner('LEOADMIN UNLOCKED!', 'ALL LEVELS & HEROES AVAILABLE!', 2.5);
+        return true;
+      }
+
+      this.audio.playTone('shieldBreak');
+      if (statusEl) {
+        statusEl.textContent = 'INVALID CODE.';
+        statusEl.className = 'code-status is-error';
+      }
+      return false;
+    }
+
+    resetAllProgress() {
+      // Wipe ALL progression, level unlocks, stars, coins, high scores, admin unlock & hero unlocks!
+      try {
+        localStorage.removeItem(this.cfg.STORAGE_KEY);
+        localStorage.removeItem('dropbear_story_w1_v1');
+        localStorage.removeItem('dropbear_character_v1');
+        localStorage.removeItem('dropbear_char_unlocks_v1');
+      } catch (e) {}
+
+      const preserveTouch = this.saveData.touchVisible;
+      const preserveMethod = this.controlsMethod;
+      this.saveData = {
+        best: {},
+        totalCoins: 0,
+        touchVisible: preserveTouch,
+        controlMethod: preserveMethod,
+        adminUnlockAll: false
+      };
+      this.newBestThisRun = false;
+      this.beatWorldRecordThisRun = false;
+
+      if (this.assets && typeof this.assets.resetCharacterProgress === 'function') {
+        this.assets.resetCharacterProgress();
+      }
+      if (this.activeController) {
+        if (typeof this.activeController.reloadProgressFromStorage === 'function') {
+          this.activeController.reloadProgressFromStorage();
+        }
+        // If mid-stage when wiping progress, return cleanly to Main Menu so no locked level stays open
+        if (this.state === STATE.GAME || this.state === STATE.PAUSED || this.state === STATE.OVER) {
+          this.pausedByControls = false;
+          this.returnToMenu();
+        }
+      }
+
+      this._setResetConfirmState(false);
+      if (this.ui && this.ui.codeStatus) {
+        this.ui.codeStatus.textContent = '';
+        this.ui.codeStatus.className = 'code-status';
+      }
+      if (this.ui && this.ui.resetStatus) {
+        this.ui.resetStatus.textContent = 'ALL PROGRESS, COINS & UNLOCKS CLEARED!';
+        this.ui.resetStatus.className = 'code-status is-success';
+      }
+      this.audio.playTone('ui');
+      this.effects.showBanner('PROGRESS CLEARED', 'FRESH START READY!', 2.0);
     }
 
     setUtilityDrawer(open) {
@@ -243,43 +499,213 @@
       }
     }
 
-    _selectControlsTab(tabId) {
+    _selectControlMethod(methodId, userInitiated) {
       const modal = this.ui && this.ui.controlsModal;
-      if (!modal) return;
-      const target = tabId || 'story';
-      this.controlsTabId = target;
-      const tabs = modal.querySelectorAll('[data-ctrl-tab]');
-      const panels = modal.querySelectorAll('[data-ctrl-panel]');
-      for (let i = 0; i < tabs.length; i++) {
-        const active = tabs[i].getAttribute('data-ctrl-tab') === target;
-        tabs[i].classList.toggle('is-active', active);
-        tabs[i].setAttribute('aria-selected', String(active));
+      const target = ['keyboard', 'touch', 'ps5'].includes(methodId) ? methodId : 'keyboard';
+      this.controlsMethod = target;
+      if (userInitiated) {
+        this.saveData.controlMethod = target;
+        this._saveProgress();
+        // Automatically enable Touch Pad when selecting Phone/Tablet, or hide when switching to Keyboard/PS5!
+        this._applyTouchVisibility(target === 'touch', true);
       }
-      for (let i = 0; i < panels.length; i++) {
-        const active = panels[i].getAttribute('data-ctrl-panel') === target;
-        panels[i].classList.toggle('is-active', active);
-        panels[i].hidden = !active;
+      if (modal) {
+        const btns = modal.querySelectorAll('[data-ctrl-method]');
+        for (let i = 0; i < btns.length; i++) {
+          const active = btns[i].getAttribute('data-ctrl-method') === target;
+          btns[i].classList.toggle('is-active', active);
+          btns[i].setAttribute('aria-selected', String(active));
+        }
+      }
+      this._renderControlsBindings();
+    }
+
+    _selectControlsMode(modeId) {
+      const modal = this.ui && this.ui.controlsModal;
+      const target = ['story', 'bushrun', 'vertical'].includes(modeId) ? modeId : 'story';
+      this.controlsModeTab = target;
+      if (modal) {
+        const tabs = modal.querySelectorAll('[data-ctrl-mode]');
+        for (let i = 0; i < tabs.length; i++) {
+          const active = tabs[i].getAttribute('data-ctrl-mode') === target;
+          tabs[i].classList.toggle('is-active', active);
+          tabs[i].setAttribute('aria-selected', String(active));
+        }
+      }
+      this._renderControlsBindings();
+    }
+
+    _cycleControlsMethod(delta) {
+      const order = ['keyboard', 'touch', 'ps5'];
+      const cur = order.indexOf(this.controlsMethod || 'keyboard');
+      const next = order[(cur + delta + order.length) % order.length];
+      this._selectControlMethod(next, true);
+      this.audio.playTone('ui');
+    }
+
+    _renderControlsBindings() {
+      const listEl = this.ui && this.ui.ctrlBindingList;
+      const statusEl = this.ui && this.ui.ctrlDeviceStatus;
+      if (!listEl) return;
+
+      const method = this.controlsMethod || 'keyboard';
+      const mode = this.controlsModeTab || 'story';
+
+      // Status Banner per Control Method
+      if (statusEl) {
+        statusEl.className = 'ctrl-device-status';
+        statusEl.innerHTML = '';
+        if (method === 'ps5') {
+          const connected = !!this.input.gamepadConnected;
+          const padLabel = connected
+            ? `PS5 / CONTROLLER CONNECTED`
+            : 'CONNECT PS5 DUALSENSE VIA USB OR BLUETOOTH';
+          statusEl.classList.toggle('is-connected', connected);
+          const span = document.createElement('span');
+          span.textContent = padLabel;
+          statusEl.appendChild(span);
+        } else if (method === 'touch') {
+          const touchOn = this.ui.touchDeck && !this.ui.touchDeck.classList.contains('is-hidden');
+          const span = document.createElement('span');
+          span.textContent = touchOn ? 'ON-SCREEN TOUCH PAD ACTIVE' : 'TOUCH PAD CURRENTLY HIDDEN';
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'ctrl-inline-btn' + (touchOn ? ' is-on' : '');
+          btn.textContent = touchOn ? 'PAD: ON' : 'TURN ON';
+          btn.addEventListener('click', () => {
+            this._applyTouchVisibility(!touchOn, true);
+            this._renderControlsBindings();
+            this.audio.playTone('ui');
+          });
+          statusEl.appendChild(span);
+          statusEl.appendChild(btn);
+        } else {
+          const span = document.createElement('span');
+          span.textContent = 'DESKTOP KEYBOARD ACTIVE • PRESS [C] ANYTIME';
+          statusEl.appendChild(span);
+        }
+      }
+
+      const BINDINGS = {
+        keyboard: {
+          story: [
+            ['MOVE / MAP', [['◀ ▶ ▲ ▼'], ['WASD']]],
+            ['JUMP / WALL-KICK', [['SPACE'], ['▲'], ['W']]],
+            ['DASH / AIR-DASH', [['SHIFT'], ['X'], ['2X ◀/▶']]],
+            ['SLIDE / FAST-FALL', [['▼'], ['S']]],
+            ['PAUSE / MUTE', [['P'], ['ESC'], ['M']]]
+          ],
+          bushrun: [
+            ['JUMP / DOUBLE-JUMP', [['SPACE'], ['▲'], ['W']]],
+            ['SLIDE / DROP', [['▼'], ['S']]],
+            ['DASH / AIR-DASH', [['SHIFT'], ['X'], ['2X ▶']]],
+            ['PAUSE / MUTE', [['P'], ['M']]]
+          ],
+          vertical: [
+            ['MOVE LEFT / RIGHT', [['◀ ▶'], ['A D']]],
+            ['MINI-DASH (OVERDRIVE)', [['2X ◀ / ▶']]],
+            ['SUMMON BONUS', [['SPACE'], ['▲'], ['3']]],
+            ['START / RETRY', [['ENTER'], ['2']]],
+            ['MENU / PAUSE', [['ESC'], ['1'], ['P']]]
+          ]
+        },
+        touch: {
+          story: [
+            ['MOVE LEFT / RIGHT', [['HOLD ◀ / ▶']]],
+            ['JUMP / DOUBLE-JUMP', [['TAP JUMP']]],
+            ['DASH / AIR-DASH', [['TAP DASH'], ['2X ◀/▶']]],
+            ['SLIDE / DROP', [['HOLD SLIDE']]],
+            ['WORLD MAP / MENU', [['TAP PINS / BUTTONS']]]
+          ],
+          bushrun: [
+            ['JUMP / DOUBLE-JUMP', [['TAP JUMP']]],
+            ['SLIDE / FAST-FALL', [['HOLD SLIDE']]],
+            ['DASH / AIR-DASH', [['TAP DASH']]],
+            ['PAUSE / SETTINGS', [['TOP-RIGHT ☰ / ⚙']]]
+          ],
+          vertical: [
+            ['MOVE HERO', [['DRAG SCREEN'], ['HOLD ◀ / ▶']]],
+            ['MINI-DASH (OVERDRIVE)', [['2X ◀ / ▶']]],
+            ['SUMMON BONUS', [['HOLD SUMMON']]],
+            ['START / RETRY', [['TAP BUTTONS']]]
+          ]
+        },
+        ps5: {
+          story: [
+            ['MOVE / MAP', [['L-STICK', 'ps-bumper'], ['D-PAD', 'ps-bumper']]],
+            ['JUMP / WALL-KICK', [['✕', 'ps-x'], ['D-UP', 'ps-bumper']]],
+            ['DASH / AIR-DASH', [['□', 'ps-sq'], ['R1', 'ps-bumper'], ['R2', 'ps-bumper']]],
+            ['SLIDE / FAST-FALL', [['○', 'ps-o'], ['L2', 'ps-bumper'], ['D-DOWN', 'ps-bumper']]],
+            ['PAUSE / CONTROLS', [['OPTIONS', 'ps-bumper'], ['TOUCHPAD', 'ps-bumper']]]
+          ],
+          bushrun: [
+            ['JUMP / DOUBLE-JUMP', [['✕', 'ps-x'], ['D-UP', 'ps-bumper']]],
+            ['SLIDE / DROP', [['○', 'ps-o'], ['L2', 'ps-bumper']]],
+            ['DASH / AIR-DASH', [['□', 'ps-sq'], ['R1', 'ps-bumper'], ['R2', 'ps-bumper']]],
+            ['PAUSE / BACK', [['OPTIONS', 'ps-bumper'], ['CREATE', 'ps-bumper']]]
+          ],
+          vertical: [
+            ['MOVE LEFT / RIGHT', [['L-STICK', 'ps-bumper'], ['D-PAD', 'ps-bumper']]],
+            ['MINI-DASH (OVERDRIVE)', [['2X FLICK', 'ps-bumper'], ['R1', 'ps-bumper']]],
+            ['SUMMON BONUS', [['△', 'ps-tri'], ['□', 'ps-sq'], ['R2', 'ps-bumper']]],
+            ['CONFIRM / BACK', [['✕', 'ps-x'], ['○', 'ps-o']]],
+            ['PAUSE', [['OPTIONS', 'ps-bumper']]]
+          ]
+        }
+      };
+
+      const rows = (BINDINGS[method] && BINDINGS[method][mode]) || BINDINGS.keyboard.story;
+      listEl.innerHTML = '';
+      for (let i = 0; i < rows.length; i++) {
+        const [label, keys] = rows[i];
+        const li = document.createElement('li');
+        const labelSpan = document.createElement('span');
+        labelSpan.textContent = label;
+        const keysSpan = document.createElement('span');
+        keysSpan.className = 'ctrl-keys';
+        for (let k = 0; k < keys.length; k++) {
+          const kbd = document.createElement('kbd');
+          kbd.textContent = keys[k][0];
+          if (keys[k][1]) kbd.className = keys[k][1];
+          keysSpan.appendChild(kbd);
+        }
+        li.appendChild(labelSpan);
+        li.appendChild(keysSpan);
+        listEl.appendChild(li);
       }
     }
 
-    _cycleControlsTab(delta) {
-      const order = ['story', 'bushrun', 'vertical', 'gamepad'];
-      const cur = order.indexOf(this.controlsTabId || 'story');
-      const next = order[(cur + delta + order.length) % order.length];
-      this._selectControlsTab(next);
-      this.audio.playTone('ui');
+    _syncModalPauseState() {
+      const anyModalOpen = this.controlsOpen || this.settingsOpen;
+      if (anyModalOpen && this.state === STATE.GAME) {
+        this.state = STATE.PAUSED;
+        this.pausedByControls = true;
+        this.audio.duckMusic(true);
+        this._syncExternalHud();
+      } else if (!anyModalOpen && this.pausedByControls && this.state === STATE.PAUSED) {
+        this.pausedByControls = false;
+        this.state = STATE.GAME;
+        this.audio.duckMusic(false);
+        this._syncExternalHud();
+      }
     }
 
     setControlsModal(open) {
       if (this.controlsOpen === open) return;
+      if (open && this.settingsOpen) this.setSettingsModal(false);
       this.controlsOpen = open;
 
       if (open) {
-        // Auto-select the tab matching the currently active mode (still freely switchable!)
-        const modeId = this.activeModeId || 'story';
-        const defaultTab =
+        const mode = this.getModeConfig();
+        const modeId = (mode && mode.id) || 'story';
+        const defaultMode =
           modeId === 'story' ? 'story' : modeId === 'bushrun' ? 'bushrun' : 'vertical';
-        this._selectControlsTab(defaultTab);
+        // If user hasn't picked a control method yet & a PS5 controller is connected, spotlight PS5!
+        if (!this.saveData.controlMethod && this.input.gamepadConnected) {
+          this.controlsMethod = 'ps5';
+        }
+        this._selectControlMethod(this.controlsMethod, false);
+        this._selectControlsMode(defaultMode);
       }
 
       if (this.ui.controlsModal) {
@@ -289,23 +715,48 @@
       if (this.ui.btnControls) {
         this.ui.btnControls.setAttribute('aria-expanded', String(open));
       }
-
-      // Auto-pause if opened mid-game
-      if (open && this.state === STATE.GAME) {
-        this.state = STATE.PAUSED;
-        this.pausedByControls = true;
-        this.audio.duckMusic(true);
-        this._syncExternalHud();
-      } else if (!open && this.pausedByControls && this.state === STATE.PAUSED) {
-        this.pausedByControls = false;
-        this.state = STATE.GAME;
-        this.audio.duckMusic(false);
-        this._syncExternalHud();
-      }
+      this._syncModalPauseState();
     }
 
     toggleControlsModal() {
       this.setControlsModal(!this.controlsOpen);
+    }
+
+    setSettingsModal(open) {
+      if (this.settingsOpen === open) return;
+      if (open && this.controlsOpen) this.setControlsModal(false);
+      this.settingsOpen = open;
+
+      if (open) {
+        this._syncAudioUi();
+        this._setResetConfirmState(false);
+        if (this.ui.codeStatus) {
+          this.ui.codeStatus.textContent = this.saveData.adminUnlockAll
+            ? '★ LEOADMIN ACTIVE: ALL LEVELS & HEROES UNLOCKED'
+            : '';
+          this.ui.codeStatus.className = this.saveData.adminUnlockAll
+            ? 'code-status is-success'
+            : 'code-status';
+        }
+        if (this.ui.resetStatus) {
+          this.ui.resetStatus.textContent = '';
+          this.ui.resetStatus.className = 'code-status';
+        }
+      } else if (this.ui && this.ui.codeInput) {
+        this.ui.codeInput.blur();
+      }
+
+      if (this.ui.settingsModal) {
+        this.ui.settingsModal.classList.toggle('is-open', open);
+        this.ui.settingsModal.setAttribute('aria-hidden', String(!open));
+      }
+      if (this.ui.btnSettings) this.ui.btnSettings.setAttribute('aria-expanded', String(open));
+      if (this.ui.btnSettingsFab) this.ui.btnSettingsFab.setAttribute('aria-expanded', String(open));
+      this._syncModalPauseState();
+    }
+
+    toggleSettingsModal() {
+      this.setSettingsModal(!this.settingsOpen);
     }
 
     _advanceFromIntro() {
@@ -328,6 +779,16 @@
 
     selectCharacter(id) {
       if (!this.assets || typeof this.assets.setCharacter !== 'function') return;
+      if (typeof this.assets.isCharacterUnlocked === 'function' && !this.assets.isCharacterUnlocked(id)) {
+        const ch = (global.DBS.CHARACTERS || []).find((c) => c.id === id);
+        this.audio.playTone('ui');
+        this.effects.showBanner(
+          `LOCKED: ${(ch && ch.name) || id.toUpperCase()}`,
+          (ch && ch.unlockHint) || 'PROGRESS TO UNLOCK!',
+          2.0
+        );
+        return;
+      }
       const prev = this.assets.getCharacterId();
       const next = this.assets.setCharacter(id);
       if (next !== prev) {
@@ -439,10 +900,26 @@
       const finalScore = this.activeController ? this.activeController.getDisplayScore() : 0;
       const mode = this.getModeConfig();
       const prevBest = this.getBestScore(mode.id);
+      let dirty = false;
       if (finalScore > prevBest) {
         this.saveData.best[mode.id] = finalScore;
         this.newBestThisRun = true;
-        this._saveProgress();
+        dirty = true;
+      }
+      if (this.activeController && typeof this.activeController.coinsCollected === 'number' && this.activeController.coinsCollected > 0) {
+        this.saveData.totalCoins = (this.saveData.totalCoins || 0) + this.activeController.coinsCollected;
+        dirty = true;
+      }
+      if (dirty) this._saveProgress();
+
+      // Arcade progression hero unlocks (score 50+ unlocks RANGER, 120+ unlocks BIGFOOT!)
+      if (mode.id !== 'story' && this.assets && typeof this.assets.unlockCharacter === 'function') {
+        if (finalScore >= 50 && this.assets.unlockCharacter('ranger')) {
+          this.effects.showBanner('NEW HERO UNLOCKED!', 'RANGER IS NOW PLAYABLE!', 2.5);
+        }
+        if (finalScore >= 120 && this.assets.unlockCharacter('bigfoot')) {
+          this.effects.showBanner('NEW HERO UNLOCKED!', 'BIGFOOT IS NOW PLAYABLE!', 2.5);
+        }
       }
       if (mode.id !== 'bushrun' && finalScore > this.cfg.ORIGINAL_WORLD_RECORD) {
         this.beatWorldRecordThisRun = true;
@@ -478,12 +955,17 @@
 
     _updateControllerBadge() {
       if (!this.ui.padBadge) return;
+      const wasConnected = this.ui.padBadge.classList.contains('is-connected');
       if (this.input.gamepadConnected) {
-        this.ui.padBadge.textContent = 'PAD OK';
+        const name = (this.input.gamepadName || '').toLowerCase();
+        const isPs = name.includes('dualsense') || name.includes('sony') || name.includes('054c') || name.includes('wireless controller');
+        this.ui.padBadge.textContent = isPs ? 'PS5 PAD' : 'PAD OK';
         this.ui.padBadge.classList.add('is-connected');
+        if (!wasConnected && this.controlsOpen) this._renderControlsBindings();
       } else {
         this.ui.padBadge.textContent = '';
         this.ui.padBadge.classList.remove('is-connected');
+        if (wasConnected && this.controlsOpen) this._renderControlsBindings();
       }
     }
 
@@ -496,25 +978,27 @@
       const inp = this.input.update();
 
       if (inp.mutePressed) {
-        const muted = this.audio.toggleMute();
-        if (this.ui.btnMute) {
-          this.ui.btnMute.textContent = muted ? 'SFX: OFF' : 'SFX: ON';
-        }
+        this.audio.toggleMute();
+        this._syncAudioUi();
       }
 
-      if (inp.controlsPressed) {
+      if (this.settingsOpen) {
+        if (inp.pausePressed || inp.backPressed) {
+          this.setSettingsModal(false);
+        }
+      } else if (inp.controlsPressed) {
         this.toggleControlsModal();
       } else if (this.controlsOpen && (inp.pausePressed || inp.backPressed)) {
         this.setControlsModal(false);
       } else if (this.controlsOpen && inp.leftPressed) {
-        this._cycleControlsTab(-1);
+        this._cycleControlsMethod(-1);
       } else if (this.controlsOpen && inp.rightPressed) {
-        this._cycleControlsTab(1);
+        this._cycleControlsMethod(1);
       }
 
       this._updateControllerBadge();
 
-      if (!this.controlsOpen) {
+      if (!this.controlsOpen && !this.settingsOpen) {
         this._updateState(dt, inp);
       }
 
@@ -1185,12 +1669,12 @@
         }
       });
 
-      // ==================== CHARACTER SELECT BAR + CONTROLS BUTTON (y: 658..706) ====================
+      // ==================== CHARACTER SELECT BAR + CONTROLS + SETTINGS ICON (y: 658..706) ====================
       const chars = global.DBS.CHARACTERS || [];
       const activeCharId = this.assets.getCharacterId ? this.assets.getCharacterId() : 'classic';
       const csX = cardX;
       const csY = 658;
-      const csW = 406;
+      const csW = 374;
       const csH = 48;
 
       this._roundRectPath(ctx, csX, csY, csW, csH, 10);
@@ -1202,43 +1686,47 @@
 
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.font = '7px "PressStart2P", monospace';
+      ctx.font = '6.5px "PressStart2P", monospace';
       ctx.fillStyle = '#9ec4a2';
-      ctx.fillText('HERO', csX + 10, csY + csH / 2 + 1);
+      ctx.fillText('HERO', csX + 8, csY + csH / 2 + 1);
 
-      const slotStartX = csX + 48;
-      const slotGap = 6;
-      const slotW = Math.floor((csW - 56 - slotGap * Math.max(0, chars.length - 1)) / Math.max(1, chars.length));
+      const slotStartX = csX + 44;
+      const slotGap = 5;
+      const slotW = Math.floor((csW - 50 - slotGap * Math.max(0, chars.length - 1)) / Math.max(1, chars.length));
       const slotH = 36;
       const slotY = csY + 6;
 
       for (let i = 0; i < chars.length; i++) {
         const ch = chars[i];
         const sx = slotStartX + i * (slotW + slotGap);
-        const isSel = ch.id === activeCharId;
+        const isUnlockedHero = !this.assets.isCharacterUnlocked || this.assets.isCharacterUnlocked(ch.id);
+        const isSel = isUnlockedHero && ch.id === activeCharId;
 
         this._roundRectPath(ctx, sx, slotY, slotW, slotH, 7);
-        ctx.fillStyle = isSel ? 'rgba(255, 210, 43, 0.20)' : 'rgba(22, 38, 27, 0.90)';
+        ctx.fillStyle = isSel ? 'rgba(255, 210, 43, 0.20)' : isUnlockedHero ? 'rgba(22, 38, 27, 0.90)' : 'rgba(18, 22, 20, 0.86)';
         ctx.fill();
-        ctx.strokeStyle = isSel ? ch.accent : '#2f4d36';
+        ctx.strokeStyle = isSel ? ch.accent : isUnlockedHero ? '#2f4d36' : '#3a423d';
         ctx.lineWidth = isSel ? 2.2 : 1.2;
         ctx.stroke();
 
         // Live character mini-portrait
         const prevSpr = this.assets.getRaw ? this.assets.getRaw(ch.previewKey) : null;
         if (prevSpr) {
-          ctx.drawImage(prevSpr, sx + 5, slotY + 2, 20, 32);
+          ctx.save();
+          if (!isUnlockedHero) ctx.globalAlpha = 0.28;
+          ctx.drawImage(prevSpr, sx + 4, slotY + 2, 18, 32);
+          ctx.restore();
         }
 
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.font = '6.8px "PressStart2P", monospace';
-        ctx.fillStyle = isSel ? '#ffffff' : '#9fb8a2';
-        ctx.fillText(ch.name, sx + 28, slotY + 14);
+        ctx.font = '6.3px "PressStart2P", monospace';
+        ctx.fillStyle = isSel ? '#ffffff' : isUnlockedHero ? '#9fb8a2' : '#6f7a73';
+        ctx.fillText(ch.name, sx + 25, slotY + 14);
 
-        ctx.font = '5.5px "PressStart2P", monospace';
-        ctx.fillStyle = isSel ? ch.accent : '#648269';
-        ctx.fillText(isSel ? '★ ON' : 'PICK', sx + 28, slotY + 27);
+        ctx.font = '5.2px "PressStart2P", monospace';
+        ctx.fillStyle = isSel ? ch.accent : isUnlockedHero ? '#648269' : '#c97160';
+        ctx.fillText(isSel ? '★ ON' : isUnlockedHero ? 'PICK' : 'LOCKED', sx + 25, slotY + 27);
 
         const chId = ch.id;
         this.hitRegions.push({
@@ -1250,10 +1738,12 @@
         });
       }
 
-      // Compact Controls Button on right (y: 663..701)
-      const ctrlW = cardW - csW - 8;
+      // Compact Controls Button + Small Settings Gear Icon right next to it (y: 663..701)
+      const setBtnW = 40;
+      const btnGap = 6;
+      const ctrlW = cardW - csW - setBtnW - btnGap - 6;
       const ctrlH = 38;
-      const ctrlX = csX + csW + 8;
+      const ctrlX = csX + csW + 6;
       const ctrlY = 663;
 
       this._roundRectPath(ctx, ctrlX, ctrlY, ctrlW, ctrlH, 10);
@@ -1264,9 +1754,9 @@
       ctx.stroke();
 
       ctx.textAlign = 'center';
-      ctx.font = '6.8px "PressStart2P", monospace';
+      ctx.font = '6.5px "PressStart2P", monospace';
       ctx.fillStyle = '#cce3cc';
-      ctx.fillText('CONTROLS [C]', ctrlX + ctrlW / 2, ctrlY + ctrlH / 2 + 1);
+      ctx.fillText('CONTROLS', ctrlX + ctrlW / 2, ctrlY + ctrlH / 2 + 1);
 
       this.hitRegions.push({
         x: ctrlX,
@@ -1274,6 +1764,28 @@
         w: ctrlW,
         h: ctrlH,
         onClick: () => this.setControlsModal(true)
+      });
+
+      const setX = ctrlX + ctrlW + btnGap;
+      this._roundRectPath(ctx, setX, ctrlY, setBtnW, ctrlH, 10);
+      ctx.fillStyle = 'rgba(20, 32, 22, 0.94)';
+      ctx.fill();
+      ctx.strokeStyle = '#6b5d24';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '18px system-ui, sans-serif';
+      ctx.fillStyle = '#ffd22b';
+      ctx.fillText('⚙', setX + setBtnW / 2, ctrlY + ctrlH / 2 + 1);
+
+      this.hitRegions.push({
+        x: setX,
+        y: ctrlY,
+        w: setBtnW,
+        h: ctrlH,
+        onClick: () => this.setSettingsModal(true)
       });
     }
 
@@ -1469,29 +1981,33 @@
       for (let i = 0; i < chars.length; i++) {
         const ch = chars[i];
         const sx = startX + i * (slotW + gap);
-        const isSel = ch.id === activeId;
+        const isUnlockedHero = !this.assets.isCharacterUnlocked || this.assets.isCharacterUnlocked(ch.id);
+        const isSel = isUnlockedHero && ch.id === activeId;
 
         this._roundRectPath(ctx, sx, slotY, slotW, slotH, 6);
-        ctx.fillStyle = isSel ? 'rgba(255, 210, 43, 0.22)' : 'rgba(22, 38, 27, 0.90)';
+        ctx.fillStyle = isSel ? 'rgba(255, 210, 43, 0.22)' : isUnlockedHero ? 'rgba(22, 38, 27, 0.90)' : 'rgba(18, 22, 20, 0.86)';
         ctx.fill();
-        ctx.strokeStyle = isSel ? ch.accent : '#2f4d36';
+        ctx.strokeStyle = isSel ? ch.accent : isUnlockedHero ? '#2f4d36' : '#3a423d';
         ctx.lineWidth = isSel ? 2.2 : 1.2;
         ctx.stroke();
 
         const prevSpr = this.assets.getRaw ? this.assets.getRaw(ch.previewKey) : null;
         if (prevSpr) {
+          ctx.save();
+          if (!isUnlockedHero) ctx.globalAlpha = 0.28;
           ctx.drawImage(prevSpr, sx + 5, slotY + 2, 18, slotH - 4);
+          ctx.restore();
         }
 
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         ctx.font = '6.8px "PressStart2P", monospace';
-        ctx.fillStyle = isSel ? '#ffffff' : '#9fb8a2';
+        ctx.fillStyle = isSel ? '#ffffff' : isUnlockedHero ? '#9fb8a2' : '#6f7a73';
         ctx.fillText(ch.name, sx + 26, slotY + slotH * 0.38);
 
         ctx.font = '5.5px "PressStart2P", monospace';
-        ctx.fillStyle = isSel ? ch.accent : '#648269';
-        ctx.fillText(isSel ? '★ ON' : 'PICK', sx + 26, slotY + slotH * 0.74);
+        ctx.fillStyle = isSel ? ch.accent : isUnlockedHero ? '#648269' : '#c97160';
+        ctx.fillText(isSel ? '★ ON' : isUnlockedHero ? 'PICK' : 'LOCKED', sx + 26, slotY + slotH * 0.74);
 
         const chId = ch.id;
         this.hitRegions.push({
@@ -1521,8 +2037,11 @@
         this._togglePause();
       });
 
-      this._drawMenuButton(ctx, W / 2 - 135, 318, 270, 46, '#ffd22b', 'CONTROLS [C]', () => {
+      this._drawMenuButton(ctx, W / 2 - 135, 318, 214, 46, '#ffd22b', 'CONTROLS [C]', () => {
         this.setControlsModal(true);
+      });
+      this._drawMenuButton(ctx, W / 2 + 87, 318, 48, 46, '#e0c050', '⚙', () => {
+        this.setSettingsModal(true);
       });
 
       this._drawMenuButton(ctx, W / 2 - 135, 376, 270, 46, '#ff4b2b', 'MAIN MENU', () => {
@@ -1693,7 +2212,7 @@
       ctx.strokeStyle = '#090e09';
       ctx.lineWidth = 3;
       ctx.strokeRect(x, y, w, h);
-      ctx.font = '13px "PressStart2P", monospace';
+      ctx.font = label === '⚙' ? '20px system-ui, sans-serif' : '13px "PressStart2P", monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#090e09';
@@ -1734,6 +2253,24 @@
       btnControls: document.getElementById('btnControls'),
       btnControlsClose: document.getElementById('btnControlsClose'),
       controlsModal: document.getElementById('controlsModal'),
+      ctrlDeviceStatus: document.getElementById('ctrlDeviceStatus'),
+      ctrlBindingList: document.getElementById('ctrlBindingList'),
+      btnSettingsFab: document.getElementById('btnSettingsFab'),
+      btnSettings: document.getElementById('btnSettings'),
+      btnSettingsClose: document.getElementById('btnSettingsClose'),
+      settingsModal: document.getElementById('settingsModal'),
+      btnToggleMusic: document.getElementById('btnToggleMusic'),
+      btnToggleSfx: document.getElementById('btnToggleSfx'),
+      codeForm: document.getElementById('codeForm'),
+      codeInput: document.getElementById('codeInput'),
+      btnCodeApply: document.getElementById('btnCodeApply'),
+      codeStatus: document.getElementById('codeStatus'),
+      resetActionRow: document.getElementById('resetActionRow'),
+      resetConfirmRow: document.getElementById('resetConfirmRow'),
+      btnResetProgress: document.getElementById('btnResetProgress'),
+      btnResetConfirm: document.getElementById('btnResetConfirm'),
+      btnResetCancel: document.getElementById('btnResetCancel'),
+      resetStatus: document.getElementById('resetStatus'),
       btnTouchToggle: document.getElementById('btnTouchToggle'),
       touchDeck: document.getElementById('touchDeck'),
       touchVertical: document.getElementById('touchVertical'),
@@ -1743,10 +2280,12 @@
       btnRight: document.getElementById('touchRight'),
       btnSummon: document.getElementById('touchSummon'),
       btnDuck: document.getElementById('touchDuck'),
+      btnDash: document.getElementById('touchDash'),
       btnJump: document.getElementById('touchJump'),
       btnPlatLeft: document.getElementById('touchPlatLeft'),
       btnPlatRight: document.getElementById('touchPlatRight'),
       btnPlatDuck: document.getElementById('touchPlatDuck'),
+      btnPlatDash: document.getElementById('touchPlatDash'),
       btnPlatJump: document.getElementById('touchPlatJump')
     };
 

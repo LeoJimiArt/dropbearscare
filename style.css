@@ -120,6 +120,42 @@ body {
   transform: translateY(1px);
 }
 
+.utility-fab-sm {
+  width: 38px;
+  height: 38px;
+  font-size: 16px;
+  color: #ffd22b;
+  border-color: #4f6b3d;
+}
+
+.drawer-row {
+  display: flex;
+  gap: 6px;
+}
+
+.drawer-btn-grow {
+  flex: 1 1 auto;
+}
+
+.drawer-btn-icon {
+  flex: 0 0 38px;
+  padding: 0;
+  font-size: 15px;
+  color: #ffd22b;
+  border-color: #6b5d24;
+  text-align: center;
+}
+
+.arcade-dash-sm {
+  min-width: 72px;
+  height: 60px;
+  padding: 0 8px;
+  font-size: 9px;
+  border-color: #5cd6ff;
+  background: linear-gradient(180deg, #144d63 0%, #0b2a38 100%);
+  color: #d9f6ff;
+}
+
 .utility-fab:focus-visible {
   outline: 2px solid #ffd22b;
   outline-offset: 2px;
@@ -334,37 +370,334 @@ body {
   letter-spacing: 0.04em;
 }
 
-.ctrl-tabs {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
-  padding: 10px 14px 8px;
-  background: #0f1b11;
-  border-bottom: 1px solid #1e3420;
+.modal-sheet-wide {
+  max-width: 500px;
 }
 
-.ctrl-tab {
-  font-family: "PressStart2P", monospace;
+/* Distinct Primary Control Method Picker (Keyboard / Phone-Tablet / PS5 Controller) */
+.ctrl-method-bar {
+  padding: 12px 14px 10px;
+  background: #0e1a11;
+  border-bottom: 1px solid #223b25;
+}
+
+.ctrl-section-label {
   font-size: 7px;
-  padding: 8px 4px;
-  border-radius: 6px;
-  border: 1px solid #29442b;
+  color: #8ab38e;
+  letter-spacing: 0.08em;
+  margin-bottom: 8px;
+  text-align: center;
+}
+
+.ctrl-method-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.ctrl-method-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 10px 6px;
+  border-radius: 9px;
+  border: 2px solid #28422b;
   background: rgba(255, 255, 255, 0.03);
   color: #9cb89f;
+  font-family: "PressStart2P", monospace;
+  cursor: pointer;
+  transition: transform 0.08s ease, background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.ctrl-method-btn:hover {
+  border-color: #568a5a;
+  color: #e6f5e7;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.ctrl-method-btn.is-active {
+  background: linear-gradient(180deg, #254a2b 0%, #16301b 100%);
+  border-color: #ffd22b;
+  color: #ffffff;
+  box-shadow: 0 0 0 1px rgba(255, 210, 43, 0.35), 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+.ctrl-method-icon {
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.ctrl-method-name {
+  font-size: 7.5px;
+  line-height: 1.25;
+}
+
+.ctrl-method-sub {
+  font-size: 5.8px;
+  color: #7ea382;
+}
+
+.ctrl-method-btn.is-active .ctrl-method-sub {
+  color: #ffd22b;
+}
+
+/* Secondary Mode Filter Pills */
+.ctrl-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 8px 14px;
+  background: #0a130c;
+  border-bottom: 1px solid #1c301e;
+}
+
+.ctrl-mode-tab {
+  font-family: "PressStart2P", monospace;
+  font-size: 6.8px;
+  padding: 7px 4px;
+  border-radius: 6px;
+  border: 1px solid #243b26;
+  background: transparent;
+  color: #82a386;
   cursor: pointer;
   transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
-  white-space: nowrap;
 }
 
-.ctrl-tab:hover {
+.ctrl-mode-tab:hover {
   color: #e6f5e7;
-  border-color: #4a784d;
+  border-color: #46734a;
 }
 
-.ctrl-tab.is-active {
+.ctrl-mode-tab.is-active {
   background: #ffd22b;
   border-color: #ffd22b;
   color: #101d12;
+}
+
+.ctrl-device-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 6.8px;
+  line-height: 1.5;
+  padding: 8px 10px;
+  margin-bottom: 12px;
+  border-radius: 7px;
+  background: #122115;
+  border: 1px solid #29462d;
+  color: #b8dbb9;
+}
+
+.ctrl-device-status.is-connected {
+  border-color: #42e66a;
+  color: #b8ffc8;
+}
+
+.ctrl-inline-btn {
+  font-family: "PressStart2P", monospace;
+  font-size: 6.5px;
+  padding: 6px 9px;
+  border-radius: 5px;
+  border: 1.5px solid #ffd22b;
+  background: #2b240b;
+  color: #ffd22b;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ctrl-inline-btn.is-on {
+  background: #23592c;
+  border-color: #42e66a;
+  color: #d9ffe2;
+}
+
+/* PlayStation DualSense PS5 Distinct Button Badges */
+.ctrl-list kbd.ps-x {
+  background: #142640;
+  border-color: #5ca4ff;
+  color: #7cc0ff;
+}
+
+.ctrl-list kbd.ps-o {
+  background: #3d161c;
+  border-color: #ff6666;
+  color: #ff8585;
+}
+
+.ctrl-list kbd.ps-sq {
+  background: #381938;
+  border-color: #e87ce8;
+  color: #f5a6f5;
+}
+
+.ctrl-list kbd.ps-tri {
+  background: #143628;
+  border-color: #42e698;
+  color: #73f5b8;
+}
+
+.ctrl-list kbd.ps-bumper {
+  background: #1c2229;
+  border-color: #7b8a99;
+  color: #e6eff7;
+}
+
+/* Settings Modal Styling */
+.settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.settings-card {
+  background: #101d13;
+  border: 1.5px solid #27422a;
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-card-danger {
+  border-color: #592626;
+  background: #190f11;
+}
+
+.settings-card-title {
+  font-size: 7.5px;
+  color: #ffd22b;
+  letter-spacing: 0.06em;
+}
+
+.settings-title-danger {
+  color: #ff6b6b;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 8.5px;
+  color: #e3f0e4;
+}
+
+.toggle-pill {
+  min-width: 82px;
+  font-family: "PressStart2P", monospace;
+  font-size: 7.5px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 2px solid #42e66a;
+  background: #184a25;
+  color: #d9ffe2;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.toggle-pill.is-muted {
+  border-color: #754040;
+  background: #2b1416;
+  color: #ff9c9c;
+}
+
+.code-row {
+  display: flex;
+  gap: 8px;
+}
+
+.code-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: "PressStart2P", monospace;
+  font-size: 8.5px;
+  padding: 9px 10px;
+  border-radius: 7px;
+  border: 2px solid #355939;
+  background: #081009;
+  color: #fff6cf;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.code-input:focus {
+  border-color: #ffd22b;
+}
+
+.code-submit-btn {
+  font-family: "PressStart2P", monospace;
+  font-size: 7.5px;
+  padding: 0 12px;
+  border-radius: 7px;
+  border: 2px solid #ffd22b;
+  background: #ffd22b;
+  color: #101a11;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.code-submit-btn:hover {
+  filter: brightness(1.08);
+}
+
+.code-status {
+  min-height: 12px;
+  font-size: 7px;
+  line-height: 1.5;
+  color: #8ab38e;
+}
+
+.code-status.is-success {
+  color: #42e66a;
+}
+
+.code-status.is-error {
+  color: #ff6b6b;
+}
+
+.settings-desc {
+  margin: 0;
+  font-size: 7px;
+  line-height: 1.6;
+  color: #c7a9ac;
+}
+
+.reset-row {
+  display: flex;
+  gap: 8px;
+}
+
+.reset-row.is-hidden {
+  display: none;
+}
+
+.danger-btn {
+  flex: 1 1 auto;
+  font-family: "PressStart2P", monospace;
+  font-size: 7.5px;
+  padding: 10px 10px;
+  border-radius: 7px;
+  border: 2px solid #c93b3b;
+  background: #2b1114;
+  color: #ff9c9c;
+  cursor: pointer;
+}
+
+.danger-btn:hover {
+  background: #42181d;
+  color: #ffffff;
+}
+
+.danger-btn-solid {
+  background: #d62828;
+  border-color: #ff7a7a;
+  color: #ffffff;
 }
 
 .modal-body {
@@ -441,8 +774,16 @@ body {
     font-size: 10px;
   }
 
-  .ctrl-tabs {
-    grid-template-columns: repeat(2, 1fr);
+  .ctrl-method-grid {
+    gap: 5px;
+  }
+
+  .ctrl-method-btn {
+    padding: 8px 4px;
+  }
+
+  .ctrl-method-name {
+    font-size: 6.5px;
   }
 
   .ctrl-list li {

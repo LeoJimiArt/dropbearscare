@@ -16,6 +16,17 @@
     <div class="utility-anchor">
       <span id="hudPadBadge" class="pad-pill" aria-live="polite"></span>
       <button
+        id="btnSettingsFab"
+        class="utility-fab utility-fab-sm"
+        type="button"
+        aria-label="Open Settings"
+        aria-expanded="false"
+        aria-controls="settingsModal"
+        title="Settings"
+      >
+        ⚙
+      </button>
+      <button
         id="btnUtilityToggle"
         class="utility-fab"
         type="button"
@@ -30,16 +41,29 @@
       <nav id="utilityDrawer" class="utility-drawer" aria-label="Game options" aria-hidden="true">
         <div class="utility-drawer-title">OPTIONS</div>
         <button id="btnPause" class="drawer-btn" type="button" disabled>PAUSE</button>
-        <button
-          id="btnControls"
-          class="drawer-btn drawer-btn-accent"
-          type="button"
-          aria-expanded="false"
-          aria-controls="controlsModal"
-        >
-          CONTROLS [C]
-        </button>
-        <button id="btnMute" class="drawer-btn" type="button" aria-pressed="false">SFX: ON</button>
+        <div class="drawer-row">
+          <button
+            id="btnControls"
+            class="drawer-btn drawer-btn-accent drawer-btn-grow"
+            type="button"
+            aria-expanded="false"
+            aria-controls="controlsModal"
+          >
+            CONTROLS [C]
+          </button>
+          <button
+            id="btnSettings"
+            class="drawer-btn drawer-btn-icon"
+            type="button"
+            aria-label="Open Settings"
+            aria-expanded="false"
+            aria-controls="settingsModal"
+            title="Settings"
+          >
+            ⚙
+          </button>
+        </div>
+        <button id="btnMute" class="drawer-btn" type="button" aria-pressed="false">AUDIO: ON</button>
         <button id="btnTouchToggle" class="drawer-btn" type="button">TOUCH PAD: OFF</button>
       </nav>
     </div>
@@ -79,6 +103,9 @@
             <button id="touchDuck" class="arcade-btn arcade-duck" type="button" aria-label="Slide, Duck, or Fast-Fall">
               SLIDE
             </button>
+            <button id="touchDash" class="arcade-btn arcade-dash-sm" type="button" aria-label="Dash or Air-Dash">
+              DASH
+            </button>
           </div>
           <div class="touch-cluster">
             <button id="touchJump" class="arcade-btn arcade-jump" type="button" aria-label="Jump or Double-Jump">
@@ -101,6 +128,9 @@
             <button id="touchPlatDuck" class="arcade-btn arcade-duck-sm" type="button" aria-label="Slide or Duck">
               SLIDE
             </button>
+            <button id="touchPlatDash" class="arcade-btn arcade-dash-sm" type="button" aria-label="Dash or Air-Dash">
+              DASH
+            </button>
             <button id="touchPlatJump" class="arcade-btn arcade-jump-sm" type="button" aria-label="Jump or Double-Jump">
               JUMP
             </button>
@@ -109,7 +139,7 @@
       </section>
     </div>
 
-    <!-- Minimal Tabbed Controls Modal -->
+    <!-- Clean Controls Modal with Distinct Control Method Selector (Keyboard / Phone-Tablet / PS5 Controller) -->
     <div
       id="controlsModal"
       class="modal-backdrop"
@@ -118,7 +148,7 @@
       aria-labelledby="controlsModalTitle"
       aria-hidden="true"
     >
-      <div class="modal-sheet">
+      <div class="modal-sheet modal-sheet-wide">
         <div class="modal-header">
           <h2 id="controlsModalTitle">CONTROLS</h2>
           <button id="btnControlsClose" class="drawer-btn drawer-btn-close" type="button" aria-label="Close Controls">
@@ -126,59 +156,112 @@
           </button>
         </div>
 
-        <div class="ctrl-tabs" role="tablist" aria-label="Select control scheme">
-          <button class="ctrl-tab is-active" type="button" role="tab" aria-selected="true" data-ctrl-tab="story">
-            STORY
+        <!-- Distinct Primary Control Method Picker -->
+        <div class="ctrl-method-bar">
+          <div class="ctrl-section-label">SELECT CONTROL METHOD</div>
+          <div class="ctrl-method-grid" role="tablist" aria-label="Control Method">
+            <button class="ctrl-method-btn is-active" type="button" role="tab" aria-selected="true" data-ctrl-method="keyboard">
+              <span class="ctrl-method-icon" aria-hidden="true">⌨</span>
+              <span class="ctrl-method-name">KEYBOARD</span>
+              <span class="ctrl-method-sub">PC / MAC</span>
+            </button>
+            <button class="ctrl-method-btn" type="button" role="tab" aria-selected="false" data-ctrl-method="touch">
+              <span class="ctrl-method-icon" aria-hidden="true">📱</span>
+              <span class="ctrl-method-name">PHONE / TAB</span>
+              <span class="ctrl-method-sub">TOUCH PAD</span>
+            </button>
+            <button class="ctrl-method-btn" type="button" role="tab" aria-selected="false" data-ctrl-method="ps5">
+              <span class="ctrl-method-icon" aria-hidden="true">🎮</span>
+              <span class="ctrl-method-name">CONTROLLER</span>
+              <span class="ctrl-method-sub">PS5 DUALSENSE</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Secondary Mode Sub-Tabs -->
+        <div class="ctrl-mode-tabs" role="tablist" aria-label="Game Mode">
+          <button class="ctrl-mode-tab is-active" type="button" role="tab" aria-selected="true" data-ctrl-mode="story">
+            STORY MODE
           </button>
-          <button class="ctrl-tab" type="button" role="tab" aria-selected="false" data-ctrl-tab="bushrun">
+          <button class="ctrl-mode-tab" type="button" role="tab" aria-selected="false" data-ctrl-mode="bushrun">
             BUSH RUN
           </button>
-          <button class="ctrl-tab" type="button" role="tab" aria-selected="false" data-ctrl-tab="vertical">
+          <button class="ctrl-mode-tab" type="button" role="tab" aria-selected="false" data-ctrl-mode="vertical">
             CLASSIC
-          </button>
-          <button class="ctrl-tab" type="button" role="tab" aria-selected="false" data-ctrl-tab="gamepad">
-            PAD / TOUCH
           </button>
         </div>
 
         <div class="modal-body">
-          <section class="ctrl-panel is-active" role="tabpanel" data-ctrl-panel="story">
-            <ul class="ctrl-list">
-              <li><span>MOVE / MAP</span><span class="ctrl-keys"><kbd>◀ ▶ ▲ ▼</kbd> <kbd>WASD</kbd></span></li>
-              <li><span>JUMP / WALL-KICK</span><span class="ctrl-keys"><kbd>SPACE</kbd> <kbd>▲</kbd> <kbd>W</kbd></span></li>
-              <li><span>DASH / AIR-DASH</span><span class="ctrl-keys"><kbd>SHIFT</kbd> <kbd>X</kbd></span></li>
-              <li><span>SLIDE / FAST-FALL</span><span class="ctrl-keys"><kbd>▼</kbd> <kbd>S</kbd></span></li>
-              <li><span>PAUSE / CONTROLS</span><span class="ctrl-keys"><kbd>P</kbd> <kbd>ESC</kbd> <kbd>C</kbd></span></li>
-            </ul>
+          <div id="ctrlDeviceStatus" class="ctrl-device-status"></div>
+          <ul id="ctrlBindingList" class="ctrl-list"></ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Settings Modal (Independent Audio, Enter Code, Clear All Progress) -->
+    <div
+      id="settingsModal"
+      class="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="settingsModalTitle"
+      aria-hidden="true"
+    >
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <h2 id="settingsModalTitle">⚙ SETTINGS</h2>
+          <button id="btnSettingsClose" class="drawer-btn drawer-btn-close" type="button" aria-label="Close Settings">
+            ✕
+          </button>
+        </div>
+
+        <div class="modal-body settings-body">
+          <!-- Audio Controls -->
+          <section class="settings-card">
+            <div class="settings-card-title">AUDIO</div>
+            <div class="settings-row">
+              <span>MUSIC</span>
+              <button id="btnToggleMusic" class="toggle-pill is-on" type="button" aria-pressed="false">ON</button>
+            </div>
+            <div class="settings-row">
+              <span>GAMEPLAY SFX</span>
+              <button id="btnToggleSfx" class="toggle-pill is-on" type="button" aria-pressed="false">ON</button>
+            </div>
           </section>
 
-          <section class="ctrl-panel" role="tabpanel" data-ctrl-panel="bushrun" hidden>
-            <ul class="ctrl-list">
-              <li><span>JUMP / DOUBLE-JUMP</span><span class="ctrl-keys"><kbd>SPACE</kbd> <kbd>▲</kbd> <kbd>W</kbd></span></li>
-              <li><span>SLIDE / DROP BRANCH</span><span class="ctrl-keys"><kbd>▼</kbd> <kbd>S</kbd></span></li>
-              <li><span>DASH / AIR-DASH</span><span class="ctrl-keys"><kbd>SHIFT</kbd> <kbd>X</kbd> <kbd>2X ▶</kbd></span></li>
-              <li><span>PAUSE / MUTE</span><span class="ctrl-keys"><kbd>P</kbd> <kbd>M</kbd></span></li>
-            </ul>
+          <!-- Enter Secret / Admin Code -->
+          <section class="settings-card">
+            <div class="settings-card-title">ENTER CODE</div>
+            <form id="codeForm" class="code-row" autocomplete="off">
+              <input
+                id="codeInput"
+                class="code-input"
+                type="text"
+                maxlength="24"
+                placeholder="ENTER CODE..."
+                autocomplete="off"
+                autocorrect="off"
+                autocapitalize="off"
+                spellcheck="false"
+                aria-label="Enter unlock code"
+              />
+              <button id="btnCodeApply" class="code-submit-btn" type="submit">APPLY</button>
+            </form>
+            <div id="codeStatus" class="code-status" aria-live="polite"></div>
           </section>
 
-          <section class="ctrl-panel" role="tabpanel" data-ctrl-panel="vertical" hidden>
-            <ul class="ctrl-list">
-              <li><span>MOVE LEFT / RIGHT</span><span class="ctrl-keys"><kbd>◀ ▶</kbd> <kbd>A D</kbd></span></li>
-              <li><span>MINI-DASH (OVERDRIVE)</span><span class="ctrl-keys"><kbd>2X ◀ / ▶</kbd></span></li>
-              <li><span>SUMMON BONUS</span><span class="ctrl-keys"><kbd>SPACE</kbd> <kbd>▲</kbd> <kbd>3</kbd></span></li>
-              <li><span>START / RETRY</span><span class="ctrl-keys"><kbd>ENTER</kbd> <kbd>2</kbd></span></li>
-              <li><span>MENU / PAUSE</span><span class="ctrl-keys"><kbd>ESC</kbd> <kbd>1</kbd> <kbd>P</kbd></span></li>
-            </ul>
-          </section>
-
-          <section class="ctrl-panel" role="tabpanel" data-ctrl-panel="gamepad" hidden>
-            <ul class="ctrl-list">
-              <li><span>GAMEPAD MOVE</span><span class="ctrl-keys"><kbd>STICK</kbd> <kbd>D-PAD</kbd></span></li>
-              <li><span>GAMEPAD JUMP / ACTION</span><span class="ctrl-keys"><kbd>A</kbd> <kbd>X</kbd> <kbd>Y</kbd></span></li>
-              <li><span>GAMEPAD DASH</span><span class="ctrl-keys"><kbd>RB</kbd> <kbd>RT</kbd> <kbd>B</kbd></span></li>
-              <li><span>TOUCH PAD</span><span class="ctrl-keys"><kbd>☰ → TOUCH PAD</kbd></span></li>
-              <li><span>TOUCH VERTICAL</span><span class="ctrl-keys"><kbd>DRAG SCREEN</kbd></span></li>
-            </ul>
+          <!-- Clear All Progress -->
+          <section class="settings-card settings-card-danger">
+            <div class="settings-card-title settings-title-danger">SAVE DATA</div>
+            <p class="settings-desc">Resets all levels, stars, coins, high scores &amp; unlocked heroes.</p>
+            <div id="resetActionRow" class="reset-row">
+              <button id="btnResetProgress" class="danger-btn" type="button">CLEAR ALL PROGRESS</button>
+            </div>
+            <div id="resetConfirmRow" class="reset-row is-hidden">
+              <button id="btnResetConfirm" class="danger-btn danger-btn-solid" type="button">CONFIRM WIPE</button>
+              <button id="btnResetCancel" class="drawer-btn" type="button">CANCEL</button>
+            </div>
+            <div id="resetStatus" class="code-status" aria-live="polite"></div>
           </section>
         </div>
       </div>
