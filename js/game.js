@@ -1991,10 +1991,10 @@
 
     /**
      * Clean Visual-First Main Menu (576x720):
-     *   1. HEADER  (y: 0..74)   : Iconic DROP BEAR SCARE title
-     *   2. STORY   (y: 82..362) : Big uncluttered animated World 1 panorama + bold golden CTA
-     *   3. ARCADE  (y: 382..652): 3 tabs + big live animated diorama preview + PLAY button
-     *   4. FOOTER  (y: 668..698): Compact CONTROLS button
+     *   1. HEADER  (y: 0..66)   : Iconic DROP BEAR SCARE title
+     *   2. STORY   (y: 72..390) : Commanding animated World 1 panorama + bold golden CTA
+     *   3. ARCADE  (y: 404..650): 3 tabs + live animated diorama preview + PLAY button
+     *   4. FOOTER  (y: 658..706): Hero picker + CONTROLS + SETTINGS icon
      */
     _drawModeMenu(ctx, W, H) {
       const arcadeModes = this.cfg.MODES.slice(0, 3);
@@ -2019,19 +2019,21 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
-      // Header: Bold shaky retro title (y: 0..74)
+      // Header: Bold shaky retro title (y: 0..66)
       const shakeX = (Math.random() - 0.5) * 2;
       ctx.font = '26px "PressStart2P", monospace';
       ctx.fillStyle = '#000000';
-      ctx.fillText('DROP BEAR SCARE', W / 2 + shakeX + 3, 42 + 3);
+      ctx.fillText('DROP BEAR SCARE', W / 2 + shakeX + 3, 38 + 3);
       ctx.fillStyle = '#ff3d1f';
-      ctx.fillText('DROP BEAR SCARE', W / 2 + shakeX, 42);
+      ctx.fillText('DROP BEAR SCARE', W / 2 + shakeX, 38);
 
-      // ==================== HERO: STORY MODE (y: 82..362) ====================
+      // ==================== HERO: STORY MODE (y: 72..390) ====================
       const cardX = 24;
-      const cardW = W - 48; // 528px
-      const stY = 82;
-      const stH = 280; // ends y = 362
+      const cardW = W - 48; // 528px (Arcade & Footer)
+      const stCardX = 18;
+      const stCardW = W - 36; // 540px (slightly wider hero showcase)
+      const stY = 72;
+      const stH = 318; // ends y = 390
 
       if (storyFocused) {
         const useGlow = !global.DBS.PERF || global.DBS.PERF.useShadowGlow;
@@ -2039,11 +2041,11 @@
         if (useGlow) {
           ctx.shadowColor = 'rgba(255, 210, 43, 0.38)';
           ctx.shadowBlur = 20;
-          this._roundRectPath(ctx, cardX, stY, cardW, stH, 12);
+          this._roundRectPath(ctx, stCardX, stY, stCardW, stH, 13);
           ctx.fillStyle = 'rgba(14, 38, 32, 0.96)';
           ctx.fill();
         } else {
-          this._roundRectPath(ctx, cardX - 3, stY - 3, cardW + 6, stH + 6, 15);
+          this._roundRectPath(ctx, stCardX - 3, stY - 3, stCardW + 6, stH + 6, 16);
           ctx.strokeStyle = 'rgba(255, 210, 43, 0.32)';
           ctx.lineWidth = 4;
           ctx.stroke();
@@ -2051,8 +2053,8 @@
         ctx.restore();
       }
 
-      this._roundRectPath(ctx, cardX, stY, cardW, stH, 12);
-      const stGrad = ctx.createLinearGradient(cardX, stY, cardX, stY + stH);
+      this._roundRectPath(ctx, stCardX, stY, stCardW, stH, 13);
+      const stGrad = ctx.createLinearGradient(stCardX, stY, stCardX, stY + stH);
       stGrad.addColorStop(0, 'rgba(13, 38, 44, 0.96)');
       stGrad.addColorStop(1, 'rgba(10, 26, 20, 0.97)');
       ctx.fillStyle = stGrad;
@@ -2062,10 +2064,10 @@
       ctx.stroke();
 
       // Big, uncluttered, aspect-correct World 1 Panorama Window!
-      const panX = cardX + 12;
+      const panX = stCardX + 12;
       const panY = stY + 12;
-      const panW = cardW - 24; // 504px
-      const panH = 194;
+      const panW = stCardW - 24; // 516px
+      const panH = 228;
 
       ctx.save();
       this._roundRectPath(ctx, panX, panY, panW, panH, 9);
@@ -2123,10 +2125,10 @@
       ctx.stroke();
 
       // Big Golden Hero Button (`▶ STORY MODE ◀`)
-      const stBtnX = cardX + 16;
-      const stBtnW = cardW - 32;
-      const stBtnY = stY + 218;
-      const stBtnH = 48;
+      const stBtnX = stCardX + 16;
+      const stBtnW = stCardW - 32;
+      const stBtnY = stY + 252;
+      const stBtnH = 52;
 
       this._roundRectPath(ctx, stBtnX, stBtnY, stBtnW, stBtnH, 9);
       const btnGrad = ctx.createLinearGradient(stBtnX, stBtnY, stBtnX, stBtnY + stBtnH);
@@ -2161,21 +2163,21 @@
       ctx.stroke();
 
       ctx.textAlign = 'center';
-      ctx.font = '14px "PressStart2P", monospace';
+      ctx.font = '14.5px "PressStart2P", monospace';
       ctx.fillStyle = '#0c1208';
       ctx.fillText(storyFocused ? '▶ STORY MODE ◀' : 'STORY MODE', W / 2, stBtnY + stBtnH / 2 + 1);
 
       this.hitRegions.push({
-        x: cardX,
+        x: stCardX,
         y: stY,
-        w: cardW,
+        w: stCardW,
         h: stH,
         onClick: () => this.launchStoryCampaign()
       });
 
-      // ==================== ARCADE MODES + LIVE DIORAMA (y: 382..652) ====================
-      const tabY = 382;
-      const tabH = 34;
+      // ==================== ARCADE MODES + LIVE DIORAMA (y: 404..650) ====================
+      const tabY = 404;
+      const tabH = 32;
       const tabGap = 8;
       const tabW = Math.floor((cardW - tabGap * 2) / 3);
 
@@ -2210,9 +2212,9 @@
         });
       }
 
-      // Clean Showcase Card: Big Live Animated Preview + Single PLAY Button (y: 424..652)
-      const arcCardY = 424;
-      const arcCardH = 228;
+      // Clean Showcase Card: Big Live Animated Preview + Single PLAY Button (y: 444..650)
+      const arcCardY = 444;
+      const arcCardH = 206;
 
       this._roundRectPath(ctx, cardX, arcCardY, cardW, arcCardH, 12);
       ctx.fillStyle = 'rgba(8, 16, 11, 0.92)';
@@ -2223,9 +2225,9 @@
 
       // Big Uncluttered Live Animated Diorama Preview!
       const prevX = cardX + 12;
-      const prevY = arcCardY + 12;
+      const prevY = arcCardY + 10;
       const prevW = cardW - 24; // 504px
-      const prevH = 148;
+      const prevH = 132;
       this._drawModePreviewScene(ctx, prevX, prevY, prevW, prevH, activeArcade);
 
       // Show Best Score pill tucked cleanly in top-right corner if player has a score
@@ -2266,7 +2268,7 @@
       // Action Row: Bush Run shows [PLAY BUSH RUN] + [GEAR SHOP]; Classic & Overdrive keep single PLAY CTA!
       const playH = 44;
       const playX = cardX + 16;
-      const playY = arcCardY + 172;
+      const playY = arcCardY + 152;
 
       if (activeArcade.id === 'bushrun') {
         const shopW = 152;
