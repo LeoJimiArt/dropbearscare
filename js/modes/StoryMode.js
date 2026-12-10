@@ -205,6 +205,13 @@
       return true;
     }
 
+    _isNodeVisibleOnMap(node) {
+      if (!node) return false;
+      // Keep Secret Signal (1-S) completely hidden on the Story Map until unlocked!
+      if (node.requiresUnlock && !this._isNodeUnlocked(node)) return false;
+      return true;
+    }
+
     _isNodePlayable(node) {
       return !!(node && node.playable && this._isNodeUnlocked(node) && this.world.levels[node.id]);
     }
@@ -394,6 +401,7 @@
       if (!id || id === this.selectedNodeId) return;
       const cur = this._getNode(this.selectedNodeId);
       const next = this._getNode(id);
+      if (!this._isNodeVisibleOnMap(next)) return;
       if (next.x !== cur.x) this.walkerFacing = next.x > cur.x ? 1 : -1;
       this.selectedNodeId = id;
       this.game.audio.playTone('ui');
@@ -2209,6 +2217,7 @@
         const edge = this.world.paths[i];
         const a = this._getNode(edge.from);
         const b = this._getNode(edge.to);
+        if (!this._isNodeVisibleOnMap(a) || !this._isNodeVisibleOnMap(b)) continue;
         const pathUnlocked = this._isNodeUnlocked(a) && this._isNodeUnlocked(b);
         const mx = (a.x + b.x) / 2;
         const my = (a.y + b.y) / 2 + (i % 2 === 0 ? -12 : 12);
@@ -2243,9 +2252,10 @@
       }
       ctx.restore();
 
-      // 5. Crisp Mario-Style Landmark Pins (all clickable, including mystery `?` secret off 1-3!)
+      // 5. Crisp Mario-Style Landmark Pins (secret levels stay completely hidden until unlocked!)
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i];
+        if (!this._isNodeVisibleOnMap(n)) continue;
         const isSel = n.id === this.selectedNodeId;
         const isUnlocked = this._isNodeUnlocked(n);
         const isPlayableNow = this._isNodePlayable(n);
