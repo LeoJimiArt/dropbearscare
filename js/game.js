@@ -51,6 +51,9 @@
       this.controlsOpen = false;
       this.settingsOpen = false;
       this.bushShopOpen = false;
+      this.rotateOverlayOpen = false;
+      this.portraitBypass = false;
+      this.touchRailsVisible = false;
       this.pausedByControls = false;
       this.controlsMethod = 'keyboard';
       this.controlsModeTab = 'story';
@@ -157,17 +160,60 @@
 
     _bindUiButtons() {
       const ui = this.ui;
-      if (ui.btnLeft) this.input.bindTouchButton(ui.btnLeft, 'left');
-      if (ui.btnRight) this.input.bindTouchButton(ui.btnRight, 'right');
-      if (ui.btnSummon) this.input.bindTouchButton(ui.btnSummon, 'summon');
-      if (ui.btnJump) this.input.bindTouchButton(ui.btnJump, 'jump');
-      if (ui.btnDuck) this.input.bindTouchButton(ui.btnDuck, 'duck');
-      if (ui.btnDash) this.input.bindTouchButton(ui.btnDash, 'dash');
-      if (ui.btnPlatLeft) this.input.bindTouchButton(ui.btnPlatLeft, 'left');
-      if (ui.btnPlatRight) this.input.bindTouchButton(ui.btnPlatRight, 'right');
+
+      // Handheld 4-Way Thumb-Roll D-Pad
+      if (ui.touchDpad) {
+        this.input.bindTouchDpad(ui.touchDpad, {
+          up: ui.touchDpadUp,
+          down: ui.touchDpadDown,
+          left: ui.touchDpadLeft,
+          right: ui.touchDpadRight
+        });
+      }
+
+      // Handheld Shoulder & Mode Action Buttons (Full Control Parity!)
+      if (ui.touchShoulderPause) this.input.bindTouchButton(ui.touchShoulderPause, 'pause');
+      if (ui.touchShoulderBack) this.input.bindTouchButton(ui.touchShoulderBack, 'back');
+      if (ui.touchAct) this.input.bindTouchButton(ui.touchAct, 'confirm');
       if (ui.btnPlatJump) this.input.bindTouchButton(ui.btnPlatJump, 'jump');
       if (ui.btnPlatDuck) this.input.bindTouchButton(ui.btnPlatDuck, 'duck');
       if (ui.btnPlatDash) this.input.bindTouchButton(ui.btnPlatDash, 'dash');
+      if (ui.touchRunLeftSlide) this.input.bindTouchButton(ui.touchRunLeftSlide, 'duck');
+      if (ui.touchRunLeftDash) this.input.bindTouchButton(ui.touchRunLeftDash, 'dash');
+      if (ui.touchRunJump) this.input.bindTouchButton(ui.touchRunJump, 'jump');
+      if (ui.touchRunDash) this.input.bindTouchButton(ui.touchRunDash, 'dash');
+      if (ui.touchVertDash) this.input.bindTouchButton(ui.touchVertDash, 'dash');
+      if (ui.btnSummon) this.input.bindTouchButton(ui.btnSummon, 'summon');
+
+      // Mobile Fullscreen + Landscape Orientation Lock Buttons
+      if (ui.btnLockLandscape) {
+        ui.btnLockLandscape.addEventListener('click', () => {
+          ui.btnLockLandscape.blur();
+          this.audio.unlock();
+          this._requestLandscapeFullscreen(true);
+        });
+      }
+      if (ui.btnPortraitContinue) {
+        ui.btnPortraitContinue.addEventListener('click', () => {
+          ui.btnPortraitContinue.blur();
+          this.audio.unlock();
+          this.portraitBypass = true;
+          this._syncOrientationOverlay();
+        });
+      }
+      if (ui.btnMobileFullscreen) {
+        ui.btnMobileFullscreen.addEventListener('click', () => {
+          ui.btnMobileFullscreen.blur();
+          this.audio.unlock();
+          this._toggleLandscapeFullscreen();
+        });
+      }
+
+      window.addEventListener('resize', () => this._syncOrientationOverlay());
+      window.addEventListener('orientationchange', () => {
+        setTimeout(() => this._syncOrientationOverlay(), 120);
+      });
+      document.addEventListener('fullscreenchange', () => this._syncFullscreenBtnLabel());
 
       // Floating fixed corner utility drawer (zero layout impact!)
       if (ui.btnUtilityToggle && ui.utilityDrawer) {
@@ -340,7 +386,7 @@
         });
       }
 
-      if (ui.btnTouchToggle && ui.touchDeck) {
+      if (ui.btnTouchToggle && ui.touchRailLeft && ui.touchRailRight) {
         const isTouchDevice =
           'ontouchstart' in window ||
           (navigator.maxTouchPoints && navigator.maxTouchPoints > 0) ||
@@ -354,24 +400,102 @@
         this._applyTouchVisibility(initialVisible, false);
         ui.btnTouchToggle.addEventListener('click', () => {
           ui.btnTouchToggle.blur();
-          const currentlyVisible = !ui.touchDeck.classList.contains('is-hidden');
-          this._applyTouchVisibility(!currentlyVisible, true);
+          this._applyTouchVisibility(!this.touchRailsVisible, true);
           if (this.controlsOpen) this._renderControlsBindings();
         });
       }
 
+      this._syncOrientationOverlay();
+      this._syncFullscreenBtnLabel();
       this._syncAudioUi();
+    }
+
+    _isMobileTouchScreen() {
+      const hasTouch =
+        'ontouchstart' in window ||
+        (navigator.maxTouchPoints && navigator.maxTouchPoints > 0);
+      if (!hasTouch) return false;
+      const minDim = Math.min(window.innerWidth || 9999, window.innerHeight || 9999);
+      return minDim <= 760;
+    }
+
+    _syncOrientationOverlay() {
+      const ui = this.ui;
+      if (!ui.rotateOverlay) return;
+      const isPortrait = (window.innerHeight || 0) > (window.innerWidth || 0);
+      const shouldPrompt = this._isMobileTouchScreen() && isPortrait && !this.portraitBypass;
+      if (!isPortrait) {
+        // Once rotated to landscape, clear any previous portrait bypass cleanly
+        this.portraitBypass = false;
+      }
+      this.rotateOverlayOpen = shouldPrompt;
+      ui.rotateOverlay.classList.toggle('is-hidden', !shouldPrompt);
+      this._syncModalPauseState();
+    }
+
+    _syncFullscreenBtnLabel() {
+      const btn = this.ui && this.ui.btnMobileFullscreen;
+      if (!btn) return;
+      const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      btn.textContent = isFs ? '⛶ EXIT' : '⛶ FULL';
+    }
+
+    _requestLandscapeFullscreen(hideOverlayIfSupported) {
+      const docEl = document.documentElement;
+      const req =
+        (docEl && docEl.requestFullscreen && docEl.requestFullscreen.bind(docEl)) ||
+        (docEl && docEl.webkitRequestFullscreen && docEl.webkitRequestFullscreen.bind(docEl));
+      const lockLandscape = () => {
+        try {
+          if (window.screen && window.screen.orientation && typeof window.screen.orientation.lock === 'function') {
+            window.screen.orientation.lock('landscape').catch(() => {});
+          }
+        } catch (e) {}
+      };
+      try {
+        if (req) {
+          const p = req();
+          if (p && typeof p.then === 'function') {
+            p.then(() => {
+              lockLandscape();
+              this._syncFullscreenBtnLabel();
+              setTimeout(() => this._syncOrientationOverlay(), 150);
+            }).catch(() => {
+              lockLandscape();
+            });
+            return;
+          }
+        }
+      } catch (e) {}
+      lockLandscape();
+      if (hideOverlayIfSupported) {
+        setTimeout(() => this._syncOrientationOverlay(), 150);
+      }
+    }
+
+    _toggleLandscapeFullscreen() {
+      const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      if (isFs) {
+        try {
+          if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        } catch (e) {}
+      } else {
+        this._requestLandscapeFullscreen(false);
+      }
     }
 
     _applyTouchVisibility(visible, save) {
       const ui = this.ui;
-      if (!ui.touchDeck) return;
-      ui.touchDeck.classList.toggle('is-hidden', !visible);
+      this.touchRailsVisible = !!visible;
+      if (ui.touchRailLeft) ui.touchRailLeft.classList.toggle('is-hidden', !this.touchRailsVisible);
+      if (ui.touchRailRight) ui.touchRailRight.classList.toggle('is-hidden', !this.touchRailsVisible);
+      if (ui.cabinetShell) ui.cabinetShell.classList.toggle('has-touch-rails', this.touchRailsVisible);
       if (ui.btnTouchToggle) {
-        ui.btnTouchToggle.textContent = visible ? 'TOUCH PAD: ON' : 'TOUCH PAD: OFF';
+        ui.btnTouchToggle.textContent = this.touchRailsVisible ? 'TOUCH PAD: ON' : 'TOUCH PAD: OFF';
       }
       if (save) {
-        this.saveData.touchVisible = !!visible;
+        this.saveData.touchVisible = this.touchRailsVisible;
         this._saveProgress();
       }
     }
@@ -597,9 +721,9 @@
           span.textContent = padLabel;
           statusEl.appendChild(span);
         } else if (method === 'touch') {
-          const touchOn = this.ui.touchDeck && !this.ui.touchDeck.classList.contains('is-hidden');
+          const touchOn = !!this.touchRailsVisible;
           const span = document.createElement('span');
-          span.textContent = touchOn ? 'ON-SCREEN TOUCH PAD ACTIVE' : 'TOUCH PAD CURRENTLY HIDDEN';
+          span.textContent = touchOn ? 'LANDSCAPE HANDHELD PAD ACTIVE' : 'HANDHELD PAD HIDDEN';
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'ctrl-inline-btn' + (touchOn ? ' is-on' : '');
@@ -643,23 +767,23 @@
         },
         touch: {
           story: [
-            ['MOVE LEFT / RIGHT', [['HOLD ◀ / ▶']]],
-            ['JUMP / DOUBLE-JUMP', [['TAP JUMP']]],
-            ['DASH / AIR-DASH', [['TAP DASH'], ['2X ◀/▶']]],
-            ['SLIDE / DROP', [['HOLD SLIDE']]],
-            ['WORLD MAP / MENU', [['TAP PINS / BUTTONS']]]
+            ['MOVE / CLIMB / MAP', [['LEFT 4-WAY D-PAD']]],
+            ['JUMP / WALL-KICK', [['JUMP (BOTTOM)']]],
+            ['DASH / AIR-DASH', [['DASH (LEFT)'], ['2X ◀/▶']]],
+            ['SLIDE / FAST-FALL', [['SLIDE (RIGHT)'], ['D-PAD ▼']]],
+            ['INTERACT / SKIP / BACK', [['ACT (TOP)'], ['↩ BACK'], ['⏸ PAUSE']]]
           ],
           bushrun: [
-            ['JUMP / DOUBLE-JUMP', [['TAP JUMP']]],
-            ['SLIDE / FAST-FALL', [['HOLD SLIDE']]],
-            ['DASH / AIR-DASH', [['TAP DASH']]],
-            ['PAUSE / SETTINGS', [['TOP-RIGHT ☰ / ⚙']]]
+            ['JUMP / DOUBLE-JUMP', [['RIGHT JUMP']]],
+            ['SLIDE / FAST-FALL', [['LEFT SLIDE']]],
+            ['DASH / AIR-DASH', [['LEFT OR RIGHT DASH']]],
+            ['PAUSE / FULLSCREEN', [['⏸ PAUSE'], ['⛶ FULL']]]
           ],
           vertical: [
-            ['MOVE HERO', [['DRAG SCREEN'], ['HOLD ◀ / ▶']]],
-            ['MINI-DASH (OVERDRIVE)', [['2X ◀ / ▶']]],
+            ['MOVE HERO', [['LEFT D-PAD ◀/▶'], ['DRAG SCREEN']]],
+            ['MINI-DASH (OVERDRIVE)', [['RIGHT DASH'], ['2X ◀/▶']]],
             ['SUMMON BONUS', [['HOLD SUMMON']]],
-            ['START / RETRY', [['TAP BUTTONS']]]
+            ['PAUSE / FULLSCREEN', [['⏸ PAUSE'], ['⛶ FULL']]]
           ]
         },
         ps5: {
@@ -708,7 +832,7 @@
     }
 
     _syncModalPauseState() {
-      const anyModalOpen = this.controlsOpen || this.settingsOpen || this.bushShopOpen;
+      const anyModalOpen = this.controlsOpen || this.settingsOpen || this.bushShopOpen || this.rotateOverlayOpen;
       if (anyModalOpen && this.state === STATE.GAME) {
         this.state = STATE.PAUSED;
         this.pausedByControls = true;
@@ -1121,14 +1245,11 @@
         ui.btnPause.textContent = this.state === STATE.PAUSED ? 'RESUME' : 'PAUSE';
       }
 
-      // Swap mobile Touch Deck layout cleanly between Vertical, Runner, and Story Platformer
-      if (ui.touchVertical && ui.touchRunner) {
+      // Swap handheld controller rail layouts cleanly between Vertical, Bush Run, and Story Platformer
+      if (ui.cabinetShell) {
         const layout = mode.touchLayout || 'vertical';
-        ui.touchVertical.classList.toggle('is-hidden', layout !== 'vertical');
-        ui.touchRunner.classList.toggle('is-hidden', layout !== 'runner');
-        if (ui.touchPlatformer) {
-          ui.touchPlatformer.classList.toggle('is-hidden', layout !== 'platformer');
-        }
+        ui.cabinetShell.setAttribute('data-touch-layout', layout);
+        ui.cabinetShell.setAttribute('data-mode-id', mode.id || 'story');
       }
     }
 
@@ -1181,7 +1302,7 @@
 
       this._updateControllerBadge();
 
-      if (!this.controlsOpen && !this.settingsOpen && !this.bushShopOpen) {
+      if (!this.controlsOpen && !this.settingsOpen && !this.bushShopOpen && !this.rotateOverlayOpen) {
         this._updateState(dt, inp);
       }
 
@@ -2640,21 +2761,30 @@
       shopMissionBox: document.getElementById('shopMissionBox'),
       shopUpgradeList: document.getElementById('shopUpgradeList'),
       btnTouchToggle: document.getElementById('btnTouchToggle'),
-      touchDeck: document.getElementById('touchDeck'),
-      touchVertical: document.getElementById('touchVertical'),
-      touchRunner: document.getElementById('touchRunner'),
-      touchPlatformer: document.getElementById('touchPlatformer'),
-      btnLeft: document.getElementById('touchLeft'),
-      btnRight: document.getElementById('touchRight'),
-      btnSummon: document.getElementById('touchSummon'),
-      btnDuck: document.getElementById('touchDuck'),
-      btnDash: document.getElementById('touchDash'),
-      btnJump: document.getElementById('touchJump'),
-      btnPlatLeft: document.getElementById('touchPlatLeft'),
-      btnPlatRight: document.getElementById('touchPlatRight'),
+      cabinetShell: document.getElementById('cabinetShell'),
+      rotateOverlay: document.getElementById('rotateOverlay'),
+      btnLockLandscape: document.getElementById('btnLockLandscape'),
+      btnPortraitContinue: document.getElementById('btnPortraitContinue'),
+      touchRailLeft: document.getElementById('touchRailLeft'),
+      touchRailRight: document.getElementById('touchRailRight'),
+      touchShoulderPause: document.getElementById('touchShoulderPause'),
+      touchShoulderBack: document.getElementById('touchShoulderBack'),
+      btnMobileFullscreen: document.getElementById('btnMobileFullscreen'),
+      touchDpad: document.getElementById('touchDpad'),
+      touchDpadUp: document.getElementById('touchDpadUp'),
+      touchDpadDown: document.getElementById('touchDpadDown'),
+      touchDpadLeft: document.getElementById('touchDpadLeft'),
+      touchDpadRight: document.getElementById('touchDpadRight'),
+      touchRunLeftSlide: document.getElementById('touchRunLeftSlide'),
+      touchRunLeftDash: document.getElementById('touchRunLeftDash'),
+      touchAct: document.getElementById('touchAct'),
       btnPlatDuck: document.getElementById('touchPlatDuck'),
       btnPlatDash: document.getElementById('touchPlatDash'),
-      btnPlatJump: document.getElementById('touchPlatJump')
+      btnPlatJump: document.getElementById('touchPlatJump'),
+      touchRunDash: document.getElementById('touchRunDash'),
+      touchRunJump: document.getElementById('touchRunJump'),
+      touchVertDash: document.getElementById('touchVertDash'),
+      btnSummon: document.getElementById('touchSummon')
     };
 
     const game = new DropBearGame(canvas, uiRefs);

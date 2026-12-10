@@ -17,6 +17,7 @@
       this.maxX = cfg.PLAYER.maxX;
 
       this.facing = 0; // -1 left, 0 idle, 1 right
+      this.lastHorizontalFacing = 1;
       this.isMoving = false;
       this.isSummoning = false;
       this.summonHoldTime = 0;
@@ -63,14 +64,23 @@
         if (this.afterimages[i].alpha <= 0) this.afterimages.splice(i, 1);
       }
 
-      // Trigger Double-Tap Mini-Dash (Outback Overdrive only — Classic stays pure!)
+      // Trigger Mini-Dash (Outback Overdrive only — Classic stays 100% pure!)
+      const dashTriggerDir =
+        input.miniDashDir !== 0
+          ? input.miniDashDir
+          : input.dashPressed
+          ? Math.abs(input.moveX) > 0.12
+            ? Math.sign(input.moveX)
+            : this.lastHorizontalFacing || 1
+          : 0;
       if (
         f.miniDash &&
-        input.miniDashDir !== 0 &&
+        dashTriggerDir !== 0 &&
         this.miniDashCooldown <= 0 &&
         this.miniDashTimer <= 0
       ) {
-        this.miniDashDir = input.miniDashDir;
+        this.miniDashDir = dashTriggerDir;
+        this.lastHorizontalFacing = dashTriggerDir;
         this.miniDashTimer = cfg.miniDashDuration;
         this.miniDashCooldown = cfg.miniDashCooldown;
         audio.playTone('dash');
@@ -87,9 +97,15 @@
       }
 
       this.isMoving = Math.abs(moveAxis) > 0.08;
-      if (moveAxis < -0.08) this.facing = -1;
-      else if (moveAxis > 0.08) this.facing = 1;
-      else this.facing = 0;
+      if (moveAxis < -0.08) {
+        this.facing = -1;
+        this.lastHorizontalFacing = -1;
+      } else if (moveAxis > 0.08) {
+        this.facing = 1;
+        this.lastHorizontalFacing = 1;
+      } else {
+        this.facing = 0;
+      }
 
       const baseSpeed = f.classicMovement ? cfg.classicSpeedPerFrame : cfg.enhancedSpeedPerFrame;
 

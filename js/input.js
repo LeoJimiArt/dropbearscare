@@ -24,21 +24,32 @@
       this._lastTapTime = 0;
       this._pendingMiniDashDir = 0;
 
-      // Touch button virtual states
+      // Touch button virtual states (multi-touch reference-counted per action!)
       this.touch = {
         left: false,
         right: false,
+        up: false,
+        down: false,
         summon: false,
         jump: false,
         duck: false,
         dash: false,
+        confirm: false,
+        back: false,
+        pause: false,
         dragging: false,
         dragTargetX: null,
         activePointerId: null
       };
+      this._touchHoldSources = Object.create(null);
       this.touchJustPressed = {
+        left: false,
+        right: false,
+        up: false,
+        down: false,
         confirm: false,
         back: false,
+        pause: false,
         jump: false,
         dash: false,
         any: false
@@ -156,14 +167,56 @@
 
       window.addEventListener('blur', () => {
         this.keys = Object.create(null);
-        this.touch.left = false;
-        this.touch.right = false;
-        this.touch.summon = false;
-        this.touch.jump = false;
-        this.touch.duck = false;
-        this.touch.dragging = false;
-        this.touch.dragTargetX = null;
+        this._clearAllTouch();
       });
+    }
+
+    _clearAllTouch() {
+      const actions = ['left', 'right', 'up', 'down', 'summon', 'jump', 'duck', 'dash', 'confirm', 'back', 'pause'];
+      for (let i = 0; i < actions.length; i++) {
+        this.touch[actions[i]] = false;
+      }
+      this._touchHoldSources = Object.create(null);
+      this.touch.dragging = false;
+      this.touch.activePointerId = null;
+      this.touch.dragTargetX = null;
+    }
+
+    _setTouchSource(action, sourceKey, active) {
+      if (!this._touchHoldSources[action]) {
+        this._touchHoldSources[action] = new Set();
+      }
+      const set = this._touchHoldSources[action];
+      const wasActive = this.touch[action];
+      if (active) set.add(sourceKey);
+      else set.delete(sourceKey);
+      const isNowActive = set.size > 0;
+      this.touch[action] = isNowActive;
+
+      if (isNowActive && !wasActive) {
+        this.touchJustPressed.any = true;
+        if (action === 'left') {
+          this.touchJustPressed.left = true;
+          this._registerDirectionTap(-1);
+        } else if (action === 'right') {
+          this.touchJustPressed.right = true;
+          this._registerDirectionTap(1);
+        } else if (action === 'up') {
+          this.touchJustPressed.up = true;
+        } else if (action === 'down') {
+          this.touchJustPressed.down = true;
+        } else if (action === 'jump') {
+          this.touchJustPressed.jump = true;
+        } else if (action === 'dash') {
+          this.touchJustPressed.dash = true;
+        } else if (action === 'confirm') {
+          this.touchJustPressed.confirm = true;
+        } else if (action === 'back') {
+          this.touchJustPressed.back = true;
+        } else if (action === 'pause') {
+          this.touchJustPressed.pause = true;
+        }
+      }
     }
 
     _bindGamepadEvents() {
@@ -222,33 +275,148 @@
 
     bindTouchButton(el, action) {
       if (!el) return;
+      const activePointers = new Set();
+      const baseKey = `${action}:${el.id || Math.random().toString(36).slice(2, 7)}`;
 
       const press = (e) => {
         e.preventDefault();
         this.lastDevice = 'touch';
         this.onUserInteraction();
-        this.touchJustPressed.any = true;
-        el.classList.add('is-active');
-
-        if (!this.touch[action]) {
-          if (action === 'left') this._registerDirectionTap(-1);
-          if (action === 'right') this._registerDirectionTap(1);
-          if (action === 'jump') this.touchJustPressed.jump = true;
-          if (action === 'dash') this.touchJustPressed.dash = true;
+        const pid = e.pointerId != null ? e.pointerId : 'mouse';
+        if (activePointers.size === 0) {
+          el.classList.add('is-active');
+          this._vibrateTap();
         }
-        this.touch[action] = true;
+        activePointers.add(pid);
+        try {
+          if (el.setPointerCapture && e.pointerId != null) el.setPointerCapture(e.pointerId);
+        } catch (err) {}
+        this._setTouchSource(action, `${baseKey}:${pid}`, true);
       };
 
       const release = (e) => {
         if (e) e.preventDefault();
-        el.classList.remove('is-active');
-        this.touch[action] = false;
+        const pid = e && e.pointerId != null ? e.pointerId : 'mouse';
+        activePointers.delete(pid);
+        this._setTouchSource(action, `${baseKey}:${pid}`, false);
+        if (activePointers.size === 0) {
+          el.classList.remove('is-active');
+        }
       };
 
       el.addEventListener('pointerdown', press, { passive: false });
       el.addEventListener('pointerup', release, { passive: false });
       el.addEventListener('pointercancel', release, { passive: false });
-      el.addEventListener('pointerleave', release, { passive: false });
+      el.addEventListener('lostpointercapture', release, { passive: false });
+    }
+
+    /**
+     * Pro-grade 4-way / 8-way Thumb-Roll D-Pad with pointer capture!
+     * Rolling your thumb across Left/Right/Up/Down transitions smoothly without lifting.
+     */
+    bindTouchDpad(dpadEl, armEls) {
+      if (!dpadEl) return;
+      const arms = armEls || {};
+      const pointers = new Map(); // pointerId -> { left, right, up, down }
+      const dpadKey = `dpad:${dpadEl.id || 'main'}`;
+
+      const syncDpadVisuals = () => {
+        const agg = { left: false, right: false, up: false, down: false };
+        pointers.forEach((dirs) => {
+          if (dirs.left) agg.left = true;
+          if (dirs.right) agg.right = true;
+          if (dirs.up) agg.up = true;
+          if (dirs.down) agg.down = true;
+        });
+        const names = ['left', 'right', 'up', 'down'];
+        for (let i = 0; i < names.length; i++) {
+          const dir = names[i];
+          this._setTouchSource(dir, dpadKey, agg[dir]);
+          if (arms[dir]) arms[dir].classList.toggle('is-active', agg[dir]);
+        }
+      };
+
+      const resolveDirs = (e, allowDirectArm) => {
+        const rect = dpadEl.getBoundingClientRect();
+        const dirs = { left: false, right: false, up: false, down: false };
+        if (!rect.width || !rect.height) return dirs;
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const nx = (e.clientX - cx) / (rect.width * 0.5);
+        const ny = (e.clientY - cy) / (rect.height * 0.5);
+        const dist = Math.hypot(nx, ny);
+
+        // If tapped directly on a labeled arm button near center, respect that exact arm cleanly!
+        if (allowDirectArm && dist < 0.28 && e.target && e.target.getAttribute) {
+          const direct = e.target.getAttribute('data-dpad-dir');
+          if (direct && direct in dirs) {
+            dirs[direct] = true;
+            return dirs;
+          }
+        }
+
+        if (dist < 0.16) return dirs;
+
+        // Crisp 4-way primary + comfortable diagonals (0.46 ratio avoids accidental vertical drift while running!)
+        const ax = Math.abs(nx);
+        const ay = Math.abs(ny);
+        if (ax >= ay * 0.46 && ax > 0.18) {
+          if (nx < 0) dirs.left = true;
+          else dirs.right = true;
+        }
+        if (ay >= ax * 0.46 && ay > 0.18) {
+          if (ny < 0) dirs.up = true;
+          else dirs.down = true;
+        }
+        return dirs;
+      };
+
+      dpadEl.addEventListener(
+        'pointerdown',
+        (e) => {
+          e.preventDefault();
+          this.lastDevice = 'touch';
+          this.onUserInteraction();
+          const pid = e.pointerId != null ? e.pointerId : 'mouse';
+          try {
+            if (dpadEl.setPointerCapture && e.pointerId != null) dpadEl.setPointerCapture(e.pointerId);
+          } catch (err) {}
+          pointers.set(pid, resolveDirs(e, true));
+          this._vibrateTap();
+          syncDpadVisuals();
+        },
+        { passive: false }
+      );
+
+      dpadEl.addEventListener(
+        'pointermove',
+        (e) => {
+          const pid = e.pointerId != null ? e.pointerId : 'mouse';
+          if (!pointers.has(pid)) return;
+          e.preventDefault();
+          pointers.set(pid, resolveDirs(e, false));
+          syncDpadVisuals();
+        },
+        { passive: false }
+      );
+
+      const endPointer = (e) => {
+        const pid = e && e.pointerId != null ? e.pointerId : 'mouse';
+        if (!pointers.has(pid)) return;
+        e.preventDefault();
+        pointers.delete(pid);
+        syncDpadVisuals();
+      };
+
+      dpadEl.addEventListener('pointerup', endPointer, { passive: false });
+      dpadEl.addEventListener('pointercancel', endPointer, { passive: false });
+      dpadEl.addEventListener('lostpointercapture', endPointer, { passive: false });
+    }
+
+    _vibrateTap() {
+      try {
+        if (navigator.vibrate) navigator.vibrate(10);
+      } catch (e) {}
     }
 
     _getActiveGamepads() {
@@ -318,6 +486,7 @@
       let padLeftJust = false;
       let padRightJust = false;
       let padUpJust = false;
+      let padUpHeld = false;
       let padDownJust = false;
       let padAnyJust = false;
 
@@ -390,6 +559,7 @@
         padLeftJust = dpadLeftJust || stickLeftFlick;
         padRightJust = dpadRightJust || stickRightFlick;
         padUpJust = just(12) || stickUpJust;
+        padUpHeld = isDown(12) || axY < -0.55;
         padDownJust = just(13) || stickDownJust;
 
         padModePrevJust = padLeftJust || padUpJust;
@@ -410,11 +580,11 @@
       // 3. Combine snapshot
       s.left = kbLeft || this.touch.left || padLeft;
       s.right = kbRight || this.touch.right || padRight;
-      s.leftPressed = kbLeftJust || padLeftJust;
-      s.rightPressed = kbRightJust || padRightJust;
-      s.upPressed = kbUpJust || padUpJust;
-      s.upHeld = kbUpHeld || this.touch.jump || padJumpHeld;
-      s.downPressed = kbDownJust || padDownJust;
+      s.leftPressed = kbLeftJust || this.touchJustPressed.left || padLeftJust;
+      s.rightPressed = kbRightJust || this.touchJustPressed.right || padRightJust;
+      s.upPressed = kbUpJust || this.touchJustPressed.up || padUpJust;
+      s.upHeld = kbUpHeld || this.touch.up || padUpHeld;
+      s.downPressed = kbDownJust || this.touchJustPressed.down || padDownJust;
 
       let moveX = 0;
       if (kbLeft || this.touch.left) moveX -= 1;
@@ -425,7 +595,7 @@
       s.summon = kbSummon || this.touch.summon || padSummon;
       s.jumpHeld = kbJumpHeld || this.touch.jump || padJumpHeld;
       s.jumpPressed = kbJumpJust || this.touchJustPressed.jump || padJumpJust;
-      s.duckHeld = kbDuckHeld || this.touch.duck || padDuckHeld;
+      s.duckHeld = kbDuckHeld || this.touch.duck || this.touch.down || padDuckHeld;
 
       s.miniDashDir = this._pendingMiniDashDir;
       this._pendingMiniDashDir = 0;
@@ -433,18 +603,23 @@
 
       s.confirmPressed = kbConfirmJust || this.touchJustPressed.confirm || padConfirmJust;
       s.backPressed = kbBackJust || this.touchJustPressed.back || padBackJust;
-      s.pausePressed = kbPauseJust || padPauseJust;
+      s.pausePressed = kbPauseJust || this.touchJustPressed.pause || padPauseJust;
       s.mutePressed = kbMuteJust;
       s.controlsPressed = kbControlsJust || padControlsJust;
-      s.modePrevPressed = kbModePrevJust || padModePrevJust;
-      s.modeNextPressed = kbModeNextJust || padModeNextJust;
+      s.modePrevPressed = kbModePrevJust || this.touchJustPressed.left || this.touchJustPressed.up || padModePrevJust;
+      s.modeNextPressed = kbModeNextJust || this.touchJustPressed.right || this.touchJustPressed.down || padModeNextJust;
       s.anyPressed = kbAnyJust || this.touchJustPressed.any || padAnyJust;
       s.dragTargetX = this.touch.dragging ? this.touch.dragTargetX : null;
 
       // Clear momentary latches
       this.justPressedKeys = Object.create(null);
+      this.touchJustPressed.left = false;
+      this.touchJustPressed.right = false;
+      this.touchJustPressed.up = false;
+      this.touchJustPressed.down = false;
       this.touchJustPressed.confirm = false;
       this.touchJustPressed.back = false;
+      this.touchJustPressed.pause = false;
       this.touchJustPressed.jump = false;
       this.touchJustPressed.dash = false;
       this.touchJustPressed.any = false;

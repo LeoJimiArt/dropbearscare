@@ -7,6 +7,9 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#080e0a" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>DROP BEAR SCARE 2.0</title>
     <link rel="icon" type="image/png" href="thumb.png" />
     <link rel="stylesheet" type="text/css" href="style.css" />
@@ -68,7 +71,59 @@
       </nav>
     </div>
 
-    <div class="cabinet-shell">
+    <!-- Mobile Portrait Rotate-to-Landscape Prompt Overlay -->
+    <div id="rotateOverlay" class="rotate-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="rotateTitle">
+      <div class="rotate-card">
+        <div class="rotate-phone-anim" aria-hidden="true">
+          <div class="rotate-phone-body">
+            <span class="rotate-phone-screen"></span>
+          </div>
+          <span class="rotate-arrow">↻</span>
+        </div>
+        <h2 id="rotateTitle" class="rotate-title">ROTATE TO LANDSCAPE</h2>
+        <p class="rotate-desc">
+          Turn your phone sideways for full handheld controls &amp; a wide playable screen.
+        </p>
+        <button id="btnLockLandscape" class="rotate-primary-btn" type="button">
+          ⛶ FULLSCREEN &amp; LANDSCAPE
+        </button>
+        <button id="btnPortraitContinue" class="rotate-skip-btn" type="button">
+          Play in Portrait Anyway
+        </button>
+      </div>
+    </div>
+
+    <div id="cabinetShell" class="cabinet-shell" data-touch-layout="platformer" data-mode-id="story">
+      <!-- LEFT HANDHELD RAIL (Shown when Touch Controls are ON) -->
+      <aside id="touchRailLeft" class="handheld-rail handheld-rail-left is-hidden" aria-label="Left handheld controls">
+        <div class="rail-shoulder-row">
+          <button id="touchShoulderPause" class="shoulder-btn" type="button" aria-label="Pause Game">⏸ PAUSE</button>
+          <button id="touchShoulderBack" class="shoulder-btn shoulder-btn-back" type="button" aria-label="Back or Skip">↩ BACK</button>
+        </div>
+
+        <div class="rail-main-pad">
+          <!-- Tactile 4-Way Thumb-Roll D-Pad (Story Mode, World Map, Vertical Modes & Menus) -->
+          <div id="touchDpad" class="dpad-pad" role="group" aria-label="Directional Pad">
+            <button id="touchDpadUp" class="dpad-arm dpad-up" type="button" data-dpad-dir="up" aria-label="Up / Climb / Fly Up">▲</button>
+            <button id="touchDpadLeft" class="dpad-arm dpad-left" type="button" data-dpad-dir="left" aria-label="Move Left">◀</button>
+            <span class="dpad-center" aria-hidden="true"></span>
+            <button id="touchDpadRight" class="dpad-arm dpad-right" type="button" data-dpad-dir="right" aria-label="Move Right">▶</button>
+            <button id="touchDpadDown" class="dpad-arm dpad-down" type="button" data-dpad-dir="down" aria-label="Down / Crouch / Drop Through">▼</button>
+          </div>
+
+          <!-- Bush Run Left Thumb Cluster (Big Slide + Dash) -->
+          <div id="touchRunLeft" class="runner-left-pad">
+            <button id="touchRunLeftDash" class="arcade-btn arcade-dash-pill" type="button" aria-label="Dash or Air-Dash">
+              DASH
+            </button>
+            <button id="touchRunLeftSlide" class="arcade-btn arcade-slide-big" type="button" aria-label="Slide, Duck, or Fast-Fall">
+              SLIDE
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- CENTER GAME STAGE (Desktop: 576x720 Arcade Cabinet | Mobile Landscape: Flexible Widescreen Fill!) -->
       <main class="stage-frame">
         <canvas
           id="gameCanvas"
@@ -78,65 +133,52 @@
         ></canvas>
       </main>
 
-      <!-- Adaptive Mobile / Tablet Arcade Touch Deck -->
-      <section id="touchDeck" class="touch-deck is-hidden" aria-label="On-screen touch controls">
-        <!-- Vertical Modes Layout (Classic & Outback Overdrive) -->
-        <div id="touchVertical" class="touch-layout">
-          <div class="touch-cluster">
-            <button id="touchLeft" class="arcade-btn arcade-dir" type="button" aria-label="Move Left (Double-tap for Mini-Dash)">
-              ◀
+      <!-- RIGHT HANDHELD RAIL (Mode-Adaptive Action Buttons) -->
+      <aside id="touchRailRight" class="handheld-rail handheld-rail-right is-hidden" aria-label="Right handheld action controls">
+        <div class="rail-shoulder-row rail-shoulder-right">
+          <button id="btnMobileFullscreen" class="shoulder-btn shoulder-btn-full" type="button" aria-label="Toggle Fullscreen Landscape">
+            ⛶ FULL
+          </button>
+        </div>
+
+        <div class="rail-main-pad">
+          <!-- Story Mode Full 4-Button Action Diamond (ACT, DASH, SLIDE, JUMP) -->
+          <div id="touchRightPlatformer" class="action-diamond">
+            <button id="touchAct" class="arcade-btn diamond-btn diamond-top arcade-act" type="button" aria-label="Interact, Select, or Skip">
+              ACT
             </button>
-            <button id="touchRight" class="arcade-btn arcade-dir" type="button" aria-label="Move Right (Double-tap for Mini-Dash)">
-              ▶
+            <button id="touchPlatDash" class="arcade-btn diamond-btn diamond-left arcade-dash-sm" type="button" aria-label="Dash or Air-Dash">
+              DASH
+            </button>
+            <button id="touchPlatDuck" class="arcade-btn diamond-btn diamond-right arcade-duck-sm" type="button" aria-label="Slide, Duck, or Ground Pound">
+              SLIDE
+            </button>
+            <button id="touchPlatJump" class="arcade-btn diamond-btn diamond-bottom arcade-jump-primary" type="button" aria-label="Jump or Double-Jump">
+              JUMP
             </button>
           </div>
-          <div class="touch-cluster">
-            <button id="touchSummon" class="arcade-btn arcade-summon" type="button" aria-label="Hold While Still to Summon Bonus Points">
+
+          <!-- Bush Run Right Thumb Pad (DASH + Giant JUMP) -->
+          <div id="touchRightRunner" class="runner-right-pad">
+            <button id="touchRunDash" class="arcade-btn arcade-dash-pill" type="button" aria-label="Dash or Air-Dash">
+              DASH
+            </button>
+            <button id="touchRunJump" class="arcade-btn arcade-jump-big" type="button" aria-label="Jump, Double-Jump, or Triple-Jump">
+              JUMP
+            </button>
+          </div>
+
+          <!-- Classic & Outback Overdrive Right Thumb Pad (Overdrive DASH + SUMMON) -->
+          <div id="touchRightVertical" class="vertical-right-pad">
+            <button id="touchVertDash" class="arcade-btn arcade-dash-pill vert-dash-only" type="button" aria-label="Mini-Dash (Outback Overdrive)">
+              DASH
+            </button>
+            <button id="touchSummon" class="arcade-btn arcade-summon-big" type="button" aria-label="Hold While Still to Summon Bonus Points">
               SUMMON
             </button>
           </div>
         </div>
-
-        <!-- Side-Scroller Layout (Bush Run) -->
-        <div id="touchRunner" class="touch-layout is-hidden">
-          <div class="touch-cluster">
-            <button id="touchDuck" class="arcade-btn arcade-duck" type="button" aria-label="Slide, Duck, or Fast-Fall">
-              SLIDE
-            </button>
-            <button id="touchDash" class="arcade-btn arcade-dash-sm" type="button" aria-label="Dash or Air-Dash">
-              DASH
-            </button>
-          </div>
-          <div class="touch-cluster">
-            <button id="touchJump" class="arcade-btn arcade-jump" type="button" aria-label="Jump or Double-Jump">
-              JUMP
-            </button>
-          </div>
-        </div>
-
-        <!-- 2D Platformer Layout (Story Mode) -->
-        <div id="touchPlatformer" class="touch-layout is-hidden">
-          <div class="touch-cluster">
-            <button id="touchPlatLeft" class="arcade-btn arcade-dir" type="button" aria-label="Walk Left">
-              ◀
-            </button>
-            <button id="touchPlatRight" class="arcade-btn arcade-dir" type="button" aria-label="Walk Right">
-              ▶
-            </button>
-          </div>
-          <div class="touch-cluster">
-            <button id="touchPlatDuck" class="arcade-btn arcade-duck-sm" type="button" aria-label="Slide or Duck">
-              SLIDE
-            </button>
-            <button id="touchPlatDash" class="arcade-btn arcade-dash-sm" type="button" aria-label="Dash or Air-Dash">
-              DASH
-            </button>
-            <button id="touchPlatJump" class="arcade-btn arcade-jump-sm" type="button" aria-label="Jump or Double-Jump">
-              JUMP
-            </button>
-          </div>
-        </div>
-      </section>
+      </aside>
     </div>
 
     <!-- Clean Controls Modal with Distinct Control Method Selector (Keyboard / Phone-Tablet / PS5 Controller) -->
