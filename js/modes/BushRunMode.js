@@ -2181,12 +2181,26 @@
     _drawBiomeBackdrop(ctx, W, H, biome, assets) {
       const bgImg = assets.get(biome.bgKey) || assets.get('bgDay');
       if (bgImg) {
-        const aspect = bgImg.width / Math.max(1, bgImg.height);
-        const drawH = H;
-        const drawW = Math.max(W + 140, Math.round(drawH * aspect));
-        const shift = Math.round(this.scroll.bg % drawW);
-        ctx.drawImage(bgImg, -shift, 0, drawW, drawH);
-        ctx.drawImage(bgImg, drawW - shift, 0, drawW, drawH);
+        const natW = bgImg.naturalWidth || bgImg.width || 576;
+        const natH = bgImg.naturalHeight || bgImg.height || 720;
+        const aspect = natW / Math.max(1, natH);
+        const tileW = Math.max(360, Math.round(H * aspect));
+        const firstTile = Math.floor(this.scroll.bg / tileW);
+        const offset = -(this.scroll.bg % tileW);
+        const count = Math.ceil(W / tileW) + 2;
+        for (let i = 0; i < count; i++) {
+          const tileIdx = firstTile + i;
+          const dx = Math.round(offset + i * tileW);
+          if (tileIdx % 2 !== 0) {
+            ctx.save();
+            ctx.translate(dx + tileW, 0);
+            ctx.scale(-1, 1);
+            ctx.drawImage(bgImg, 0, 0, tileW, H);
+            ctx.restore();
+          } else {
+            ctx.drawImage(bgImg, dx, 0, tileW, H);
+          }
+        }
       } else {
         const grad = ctx.createLinearGradient(0, 0, 0, H);
         grad.addColorStop(0, biome.skyTop);

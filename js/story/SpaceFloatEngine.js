@@ -746,6 +746,10 @@
     }
 
     render(ctx) {
+      this.W = this.cfg.WIDTH;
+      this.H = this.cfg.HEIGHT;
+      this.viewW = this.W / this.zoom;
+      this.viewH = this.H / this.zoom;
       const W = this.W, H = this.H, t = this.animTime;
 
       // 1. Custom 16-bit Pixel-Art Space Above Australia Panorama + Foreground Twinkling Stars!
@@ -780,14 +784,19 @@
     _renderSpaceBackdrop(ctx, W, H, t) {
       const bgImg = this.game.assets.get('storyBgSpace');
       if (bgImg) {
-        // Seamless horizontal parallax pan across the 16:9 Space Above Australia pixel panorama!
-        const aspect = bgImg.width / bgImg.height;
-        const drawH = H;
-        const drawW = Math.round(drawH * aspect);
+        // Seamless horizontal parallax pan across the 16:9 Space Above Australia pixel panorama (cover-scaled, zero stretch!)
+        const aspect = (bgImg.naturalWidth || bgImg.width || 1280) / Math.max(1, bgImg.naturalHeight || bgImg.height || 720);
+        let drawH = H;
+        let drawW = Math.ceil(drawH * aspect);
+        if (drawW < W) {
+          drawW = W;
+          drawH = Math.ceil(drawW / Math.max(0.2, aspect));
+        }
         const scrollFrac = Math.max(0, Math.min(1, this.cameraX / Math.max(1, this.worldWidth - this.viewW)));
         const maxPan = Math.max(0, drawW - W);
         const drawX = -Math.round(scrollFrac * maxPan);
-        ctx.drawImage(bgImg, drawX, 0, drawW, drawH);
+        const drawY = -Math.round(Math.max(0, drawH - H) * 0.5);
+        ctx.drawImage(bgImg, drawX, drawY, drawW, drawH);
       } else {
         const grad = ctx.createLinearGradient(0, 0, 0, H);
         grad.addColorStop(0, '#04081a');

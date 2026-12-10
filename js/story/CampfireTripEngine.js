@@ -4052,6 +4052,8 @@
     }
 
     render(ctx) {
+      this.W = this.cfg.WIDTH;
+      this.H = this.cfg.HEIGHT;
       const W = this.W;
       const H = this.H;
 

@@ -755,6 +755,10 @@
     }
 
     render(ctx) {
+      this.W = this.cfg.WIDTH;
+      this.H = this.cfg.HEIGHT;
+      this.viewW = this.W / this.zoom;
+      this.viewH = this.H / this.zoom;
       const VW = this.viewW;
       const VH = this.viewH;
       const assets = this.game.assets;
@@ -764,13 +768,19 @@
       ctx.save();
       ctx.scale(this.zoom, this.zoom);
 
-      // 1. Panoramic 16:9 Starlight Night Sky Background (non-mirroring single-scroll!)
+      // 1. Panoramic 16:9 Starlight Night Sky Background (aspect-preserving cover fit!)
       const bg = assets.get('storyBgStarlight');
       if (bg && bg.naturalWidth > 0) {
         const aspect = bg.naturalWidth / Math.max(1, bg.naturalHeight);
-        const drawW = Math.max(VW + 120, VH * aspect);
+        let drawH = Math.ceil(VH);
+        let drawW = Math.ceil(drawH * aspect);
+        if (drawW < VW + 80) {
+          drawW = Math.ceil(VW + 80);
+          drawH = Math.ceil(drawW / Math.max(0.2, aspect));
+        }
         const bgOff = -prog * Math.max(0, drawW - VW);
-        ctx.drawImage(bg, Math.round(bgOff), 0, Math.round(drawW), Math.ceil(VH));
+        const bgY = -Math.round(Math.max(0, drawH - VH) * 0.5);
+        ctx.drawImage(bg, Math.round(bgOff), bgY, drawW, drawH);
       } else {
         const g = ctx.createLinearGradient(0, 0, 0, VH);
         g.addColorStop(0, '#070a24');

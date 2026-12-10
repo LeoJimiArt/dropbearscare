@@ -560,6 +560,23 @@
       this.game.effects.showBanner('NEW SECRET LEVEL!', '1-✦ ORBITAL DRIFT UNLOCKED!', 2.8);
     }
 
+    onViewportResize() {
+      const syncEngine = (eng) => {
+        if (!eng) return;
+        eng.W = this.cfg.WIDTH;
+        eng.H = this.cfg.HEIGHT;
+        if (eng.zoom) {
+          eng.viewW = this.cfg.WIDTH / eng.zoom;
+          eng.viewH = this.cfg.HEIGHT / eng.zoom;
+        }
+      };
+      syncEngine(this.platformer);
+      syncEngine(this.starlight);
+      syncEngine(this.spaceFloat);
+      syncEngine(this.campfireTrip);
+      syncEngine(this.kingBoss);
+    }
+
     hasActiveStage() {
       return !!(this.platformer || this.hammock || this.starlight || this.spaceFloat || this.campfireTrip || this.kingBoss);
     }
@@ -2078,30 +2095,81 @@
       const selected = this._getNode(this.selectedNodeId);
       const mapTop = 54;
       const mapH = 446;
+      const baseMapW = 576;
+      const mapOffX = Math.round((W - baseMapW) / 2);
 
-      // 1. BRIGHT, VIBRANT RURAL AUSTRALIAN BUSH MAP (`assets/story/world1_map.png`)!
+      // 1. BRIGHT, VIBRANT PANORAMIC RURAL AUSTRALIAN BUSH MAP!
+      // Center 576px stays 100% untouched & unstretched; widescreen landscape displays generated West & East Outback wings!
       const mapImg = this.game.assets.get('storyMapBg');
-      if (mapImg) {
-        ctx.drawImage(mapImg, 0, mapTop, W, mapH);
-      } else {
-        const grad = ctx.createLinearGradient(0, mapTop, W, mapTop + mapH);
-        grad.addColorStop(0, '#80c957');
-        grad.addColorStop(0.5, '#d9a452');
-        grad.addColorStop(1, '#c94f34');
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, mapTop, W, mapH);
-      }
+      const westImg = mapOffX > 0 ? this.game.assets.get('storyMapBgWest') : null;
+      const eastImg = mapOffX > 0 ? this.game.assets.get('storyMapBgEast') : null;
 
-      // 2. Subtle Lively Map Animations: Drifting sunlit clouds & sparkling turquoise Billabong water!
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, mapTop, W, mapH);
       ctx.clip();
 
-      // Sparkling glints along the Billabong Creek (x ~ 245..285, y ~ 200..440)
+      if (mapOffX > 0) {
+        // Draw West Panoramic Wing (sunlit Gumtree Coast & windmill hills) cleanly anchored to left edge of center map!
+        const wingW = baseMapW; // exact 576x446 matching aspect ratio of world1_map.jpg -> ZERO stretching!
+        if (westImg) {
+          ctx.drawImage(westImg, mapOffX - wingW, mapTop, wingW, mapH);
+        } else {
+          const wGrad = ctx.createLinearGradient(0, mapTop, mapOffX, mapTop + mapH);
+          wGrad.addColorStop(0, '#69c6f7');
+          wGrad.addColorStop(0.22, '#7cd638');
+          wGrad.addColorStop(1, '#58a62a');
+          ctx.fillStyle = wGrad;
+          ctx.fillRect(0, mapTop, mapOffX + 4, mapH);
+        }
+
+        // Draw East Panoramic Wing (Outback terracotta mesas & turquoise billabong oasis) anchored to right edge!
+        if (eastImg) {
+          ctx.drawImage(eastImg, mapOffX + baseMapW, mapTop, wingW, mapH);
+        } else {
+          const eGrad = ctx.createLinearGradient(mapOffX + baseMapW, mapTop, W, mapTop + mapH);
+          eGrad.addColorStop(0, '#69c6f7');
+          eGrad.addColorStop(0.22, '#e88b3a');
+          eGrad.addColorStop(1, '#c94f34');
+          ctx.fillStyle = eGrad;
+          ctx.fillRect(mapOffX + baseMapW - 4, mapTop, W - (mapOffX + baseMapW) + 8, mapH);
+        }
+      }
+
+      if (mapImg) {
+        ctx.drawImage(mapImg, mapOffX, mapTop, baseMapW, mapH);
+      } else {
+        const grad = ctx.createLinearGradient(mapOffX, mapTop, mapOffX + baseMapW, mapTop + mapH);
+        grad.addColorStop(0, '#80c957');
+        grad.addColorStop(0.5, '#d9a452');
+        grad.addColorStop(1, '#c94f34');
+        ctx.fillStyle = grad;
+        ctx.fillRect(mapOffX, mapTop, baseMapW, mapH);
+      }
+
+      // Soft sunlit mist feather along West/East wing seams so the 3-panel Outback panorama reads as one lush valley!
+      if (mapOffX > 0) {
+        const seamW = 28;
+        const leftSeam = ctx.createLinearGradient(mapOffX - seamW, 0, mapOffX + seamW, 0);
+        leftSeam.addColorStop(0, 'rgba(130, 214, 72, 0)');
+        leftSeam.addColorStop(0.5, 'rgba(130, 214, 72, 0.28)');
+        leftSeam.addColorStop(1, 'rgba(130, 214, 72, 0)');
+        ctx.fillStyle = leftSeam;
+        ctx.fillRect(mapOffX - seamW, mapTop + 68, seamW * 2, mapH - 68);
+
+        const rightSeam = ctx.createLinearGradient(mapOffX + baseMapW - seamW, 0, mapOffX + baseMapW + seamW, 0);
+        rightSeam.addColorStop(0, 'rgba(224, 122, 54, 0)');
+        rightSeam.addColorStop(0.5, 'rgba(224, 122, 54, 0.26)');
+        rightSeam.addColorStop(1, 'rgba(224, 122, 54, 0)');
+        ctx.fillStyle = rightSeam;
+        ctx.fillRect(mapOffX + baseMapW - seamW, mapTop + 68, seamW * 2, mapH - 68);
+      }
+
+      // 2. Subtle Lively Map Animations: Drifting sunlit clouds & sparkling turquoise Billabong water!
+      // Sparkling glints along the Billabong Creek (aligned cleanly to center map + mapOffX!)
       const sparklePhase = this.mapAnimTime * 4;
       for (let i = 0; i < 6; i++) {
-        const sx = 252 + ((i * 19) % 34);
+        const sx = mapOffX + 252 + ((i * 19) % 34);
         const sy = 215 + i * 38;
         const alpha = 0.25 + 0.65 * Math.abs(Math.sin(sparklePhase + i * 1.1));
         ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
@@ -2109,7 +2177,7 @@
         ctx.fillRect(sx + 2, sy - 2, 3, 7);
       }
 
-      // Soft bright cloud wisps drifting gently overhead
+      // Soft bright cloud wisps drifting gently overhead across the full panoramic sky!
       ctx.fillStyle = 'rgba(255, 253, 240, 0.22)';
       const c1 = ((this.mapAnimTime * 16) % (W + 160)) - 80;
       const c2 = ((this.mapAnimTime * 11 + 290) % (W + 180)) - 90;
@@ -2131,11 +2199,13 @@
       ctx.fillStyle = '#fff9df';
       ctx.fillText('WORLD 1: EUCALYPTUS VALLEY', 14, 27);
 
-      // Total Gum Stars Counter Badge (top-right, dynamically matched to all World 1 levels!)
+      // Total Gum Stars Counter Badge (top-right, clear of desktop corner buttons or cleanly flush on phone!)
       const totalStars = this._countTotalStars();
       const maxStars = this._getMaxTotalStars();
+      const isPhoneUi = this.game && typeof this.game._isPhoneDevice === 'function' && this.game._isPhoneDevice();
+      const starBadgeX = isPhoneUi ? W - 104 : W - 150;
       ctx.fillStyle = '#13381f';
-      this._roundRectPath(ctx, W - 150, 11, 90, 30, 8);
+      this._roundRectPath(ctx, starBadgeX, 11, 90, 30, 8);
       ctx.fill();
       ctx.strokeStyle = '#ffd22b';
       ctx.lineWidth = 2;
@@ -2143,7 +2213,7 @@
       ctx.textAlign = 'center';
       ctx.font = '9px "PressStart2P", monospace';
       ctx.fillStyle = '#ffd22b';
-      ctx.fillText(`★ ${totalStars}/${maxStars}`, W - 105, 27);
+      ctx.fillText(`★ ${totalStars}/${maxStars}`, starBadgeX + 45, 27);
 
       // 3b. In-Story CHARACTER SELECT PILL (top-left open sky of World 1 Map, 1-click swap!)
       const chars = global.DBS.CHARACTERS || [];
@@ -2224,7 +2294,7 @@
         ctx.restore();
       }
 
-      // 4. Painted Winding Outback Trails connecting the 10 Landmarks!
+      // 4. Painted Winding Outback Trails connecting the 10 Landmarks! (Anchored to center map via mapOffX)
       ctx.save();
       ctx.lineCap = 'round';
       for (let i = 0; i < this.world.paths.length; i++) {
@@ -2233,13 +2303,15 @@
         const b = this._getNode(edge.to);
         if (!this._isNodeVisibleOnMap(a) || !this._isNodeVisibleOnMap(b)) continue;
         const pathUnlocked = this._isNodeUnlocked(a) && this._isNodeUnlocked(b);
-        const mx = (a.x + b.x) / 2;
+        const ax = a.x + mapOffX;
+        const bx = b.x + mapOffX;
+        const mx = (ax + bx) / 2;
         const my = (a.y + b.y) / 2 + (i % 2 === 0 ? -12 : 12);
 
         // Dark warm earth border
         ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.quadraticCurveTo(mx, my, b.x, b.y);
+        ctx.moveTo(ax, a.y);
+        ctx.quadraticCurveTo(mx, my, bx, b.y);
         ctx.lineWidth = edge.secret ? 7 : 10;
         ctx.setLineDash([]);
         ctx.strokeStyle = pathUnlocked
@@ -2251,8 +2323,8 @@
 
         // Bright sunlit track fill (dimmed dashed trail for still-locked frontiers!)
         ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.quadraticCurveTo(mx, my, b.x, b.y);
+        ctx.moveTo(ax, a.y);
+        ctx.quadraticCurveTo(mx, my, bx, b.y);
         ctx.lineWidth = edge.secret ? 3.5 : 5.5;
         ctx.setLineDash(!pathUnlocked ? [5, 7] : edge.secret ? [6, 6] : edge.bonus ? [9, 5] : []);
         ctx.strokeStyle = !pathUnlocked
@@ -2270,6 +2342,7 @@
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i];
         if (!this._isNodeVisibleOnMap(n)) continue;
+        const nx = n.x + mapOffX;
         const isSel = n.id === this.selectedNodeId;
         const isUnlocked = this._isNodeUnlocked(n);
         const isPlayableNow = this._isNodePlayable(n);
@@ -2282,7 +2355,7 @@
         // Soft shadow under pin
         ctx.fillStyle = 'rgba(20, 14, 8, 0.42)';
         ctx.beginPath();
-        ctx.ellipse(n.x, n.y + r - 1, r * 0.95, 6, 0, 0, Math.PI * 2);
+        ctx.ellipse(nx, n.y + r - 1, r * 0.95, 6, 0, 0, Math.PI * 2);
         ctx.fill();
 
         const isNonNormal = n.type !== 'standard';
@@ -2294,7 +2367,7 @@
           ctx.strokeStyle = '#ffffff';
           ctx.lineWidth = 4;
           ctx.beginPath();
-          ctx.arc(n.x, n.y, r + 5 + pulse * 3, 0, Math.PI * 2);
+          ctx.arc(nx, n.y, r + 5 + pulse * 3, 0, Math.PI * 2);
           ctx.stroke();
         } else if (isPlayableNow) {
           ctx.strokeStyle =
@@ -2309,14 +2382,14 @@
               : `rgba(255, 226, 74, ${0.55 + pulse * 0.45})`;
           ctx.lineWidth = 3;
           ctx.beginPath();
-          ctx.arc(n.x, n.y, r + 3 + pulse * 2, 0, Math.PI * 2);
+          ctx.arc(nx, n.y, r + 3 + pulse * 2, 0, Math.PI * 2);
           ctx.stroke();
         } else if (n.requiresUnlock && !isUnlocked) {
           // Intriguing pulsing purple mystery aura for the locked `?` secret off Level 3!
           ctx.strokeStyle = `rgba(186, 120, 255, ${0.45 + pulse * 0.45})`;
           ctx.lineWidth = 2.5;
           ctx.beginPath();
-          ctx.arc(n.x, n.y, r + 3 + pulse * 2.5, 0, Math.PI * 2);
+          ctx.arc(nx, n.y, r + 3 + pulse * 2.5, 0, Math.PI * 2);
           ctx.stroke();
         }
 
@@ -2343,25 +2416,25 @@
           ? '#ffd22b'
           : '#2f6e49';
         ctx.beginPath();
-        ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
+        ctx.arc(nx, n.y, r, 0, Math.PI * 2);
         ctx.fill();
 
         // Glossy top highlight crescent
         ctx.fillStyle = isUnlocked ? 'rgba(255, 255, 255, 0.30)' : 'rgba(255, 255, 255, 0.12)';
         ctx.beginPath();
-        ctx.arc(n.x - 3, n.y - 4, r * 0.55, 0, Math.PI * 2);
+        ctx.arc(nx - 3, n.y - 4, r * 0.55, 0, Math.PI * 2);
         ctx.fill();
 
         // Crisp dark rim (or gleaming Emerald cleared rim on cleared non-normal special pins!)
         ctx.strokeStyle = cleared && isNonNormal ? '#2fd65b' : '#1b1208';
         ctx.lineWidth = cleared && isNonNormal ? 3.5 : 3;
         ctx.beginPath();
-        ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
+        ctx.arc(nx, n.y, r, 0, Math.PI * 2);
         ctx.stroke();
 
         // Tiny crisp padlock badge at top-right of locked standard/bonus stages!
         if (!isUnlocked && !n.lockedCode) {
-          const lx = n.x + r - 3;
+          const lx = nx + r - 3;
           const ly = n.y - r + 1;
           ctx.strokeStyle = '#d4d9d5';
           ctx.lineWidth = 2;
@@ -2378,19 +2451,19 @@
         // Tiny Gold Crown above Boss Node 1-8!
         if (n.type === 'boss') {
           ctx.fillStyle = '#ffd22b';
-          ctx.fillRect(n.x - 9, n.y - r - 9, 18, 8);
-          ctx.fillRect(n.x - 9, n.y - r - 13, 4, 4);
-          ctx.fillRect(n.x - 2, n.y - r - 14, 4, 5);
-          ctx.fillRect(n.x + 5, n.y - r - 13, 4, 4);
+          ctx.fillRect(nx - 9, n.y - r - 9, 18, 8);
+          ctx.fillRect(nx - 9, n.y - r - 13, 4, 4);
+          ctx.fillRect(nx - 2, n.y - r - 14, 4, 5);
+          ctx.fillRect(nx + 5, n.y - r - 13, 4, 4);
           ctx.strokeStyle = '#1b1208';
           ctx.lineWidth = 1.5;
-          ctx.strokeRect(n.x - 9, n.y - r - 9, 18, 8);
+          ctx.strokeRect(nx - 9, n.y - r - 9, 18, 8);
         }
 
         // Tiny PLAY pill below playable nodes (color-matched to node type!)
         if (isPlayableNow && !isSel) {
           ctx.fillStyle = '#1b2919';
-          this._roundRectPath(ctx, n.x - 20, n.y + r + 3, 40, 13, 4);
+          this._roundRectPath(ctx, nx - 20, n.y + r + 3, 40, 13, 4);
           ctx.fill();
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
@@ -2405,7 +2478,7 @@
               : n.type === 'bonus'
               ? '#ffb866'
               : '#ffd22b';
-          ctx.fillText('PLAY', n.x, n.y + r + 10);
+          ctx.fillText('PLAY', nx, n.y + r + 10);
         }
 
         // Node Code Label (`?` when locked mystery secret, high-contrast ink per node type!)
@@ -2425,13 +2498,13 @@
             : isPlayableNow || cleared
             ? '#181208'
             : '#ffffff';
-        ctx.fillText(dispCode, n.x, n.y + 1);
+        ctx.fillText(dispCode, nx, n.y + 1);
         ctx.restore();
 
-        // Clickable Hit Region
+        // Clickable Hit Region (shifted cleanly by mapOffX!)
         const nodeId = n.id;
         this.game.hitRegions.push({
-          x: n.x - 26,
+          x: nx - 26,
           y: n.y - 26,
           w: 52,
           h: 52,
@@ -2454,7 +2527,7 @@
       const bob = Math.abs(Math.sin(this.mapAnimTime * (isWalking ? 14 : 5))) * (isWalking ? 5 : 3);
       if (pSpr) {
         ctx.save();
-        ctx.translate(Math.round(this.walkerX), Math.round(this.walkerY - 26 - bob));
+        ctx.translate(Math.round(this.walkerX + mapOffX), Math.round(this.walkerY - 26 - bob));
         if (isWalking && this.walkerFacing < 0) ctx.scale(-1, 1);
         ctx.drawImage(pSpr, -20, -24, 40, 46);
         ctx.restore();
@@ -2466,9 +2539,9 @@
       ctx.fillStyle = '#d9a441';
       ctx.fillRect(0, mapTop + mapH, W, 3);
 
-      const cardX = 14;
+      const cardW = Math.min(W - 28, 760);
+      const cardX = Math.round((W - cardW) / 2);
       const cardY = 522;
-      const cardW = W - 28;
       const cardH = 176;
 
       ctx.save();
@@ -2511,9 +2584,10 @@
       ctx.fillStyle = 'rgba(217, 164, 65, 0.45)';
       ctx.fillRect(cardX + 18, cardY + 78, cardW - 36, 2);
 
-      // Clean 2-Button Action Row: PLAY + MODES (Intro plays at 1-1 start; Ending plays after 1-8!)
+      // Clean 2-Button Action Row: PLAY + MODES (scales cleanly across 576px and widescreen!)
       const btnY = cardY + 102;
-      const playW = 356;
+      const modesW = 148;
+      const playW = cardW - 36 - modesW - 14;
       if (selPlayable) {
         this._drawRoundedButton(
           ctx,
@@ -2582,9 +2656,9 @@
 
       this._drawRoundedButton(
         ctx,
-        cardX + 388,
+        cardX + cardW - 18 - modesW,
         btnY,
-        142,
+        modesW,
         48,
         '#ffffff',
         '#6b4220',

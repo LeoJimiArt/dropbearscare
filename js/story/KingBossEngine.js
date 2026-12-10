@@ -2004,6 +2004,10 @@
      * RENDERING — HANDCRAFTED ANCIENT GHOST GUM CITADEL & EPIC BOSS DUEL!
      * =================================================================== */
     render(ctx) {
+      this.W = this.cfg.WIDTH;
+      this.H = this.cfg.HEIGHT;
+      this.viewW = Math.round(this.W / this.zoom);
+      this.viewH = Math.round(this.H / this.zoom);
       const W = this.W;
       const H = this.H;
       const assets = this.game.assets;

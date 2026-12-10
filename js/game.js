@@ -119,6 +119,7 @@
     }
 
     init() {
+      this._syncCanvasViewport();
       this._updateControllerBadge();
       this.assets.loadAll().then(() => {
         this.state = STATE.INTRO;
@@ -256,18 +257,33 @@
         });
       }
 
-      window.addEventListener('resize', () => this._syncOrientationOverlay());
-      window.addEventListener('orientationchange', () => {
-        setTimeout(() => this._syncOrientationOverlay(), 120);
+      window.addEventListener('resize', () => {
+        this._syncCanvasViewport();
+        this._syncOrientationOverlay();
       });
-      document.addEventListener('fullscreenchange', () => this._syncFullscreenBtnLabel());
+      window.addEventListener('orientationchange', () => {
+        setTimeout(() => {
+          this._syncCanvasViewport();
+          this._syncOrientationOverlay();
+        }, 120);
+      });
+      document.addEventListener('fullscreenchange', () => {
+        this._syncFullscreenBtnLabel();
+        this._syncCanvasViewport();
+      });
 
-      // Floating fixed corner utility drawer (zero layout impact!)
+      // Floating fixed corner utility drawer (on Phone UI during gameplay, ☰ directly pauses the game!)
       if (ui.btnUtilityToggle && ui.utilityDrawer) {
         ui.btnUtilityToggle.addEventListener('click', (e) => {
           e.stopPropagation();
           ui.btnUtilityToggle.blur();
           this.audio.unlock();
+          if (this._isPhoneDevice()) {
+            if (this.state === STATE.GAME || this.state === STATE.PAUSED) {
+              this._togglePause();
+            }
+            return;
+          }
           this.setUtilityDrawer(!this.utilityOpen);
         });
 
@@ -477,13 +493,73 @@
       this._syncAudioUi();
     }
 
-    _isMobileTouchScreen() {
-      const hasTouch =
+    _isTouchScreen() {
+      return (
         'ontouchstart' in window ||
-        (navigator.maxTouchPoints && navigator.maxTouchPoints > 0);
-      if (!hasTouch) return false;
+        (navigator.maxTouchPoints && navigator.maxTouchPoints > 0)
+      );
+    }
+
+    _isPhoneDevice() {
+      if (!this._isTouchScreen()) return false;
+      const minDim = Math.min(window.innerWidth || 9999, window.innerHeight || 9999);
+      return minDim <= 520;
+    }
+
+    _isMobileTouchScreen() {
+      if (!this._isTouchScreen()) return false;
       const minDim = Math.min(window.innerWidth || 9999, window.innerHeight || 9999);
       return minDim <= 760;
+    }
+
+    /**
+     * Dynamic Widescreen Logical Viewport for Landscape iPhones & Tablets!
+     * Expands logical canvas width (576..1344 x 720) to match landscape aspect ratios
+     * so menus, Story World Map, Story levels, and Bush Run fill the screen with ZERO stretching!
+     * Classic & Overdrive stay at authentic 576x720 so Classic Mode gameplay is never altered.
+     */
+    _syncCanvasViewport() {
+      const isPhone = this._isPhoneDevice();
+      if (document.body && document.body.classList) {
+        document.body.classList.toggle('is-phone-ui', isPhone);
+      }
+
+      const vw = window.innerWidth || 0;
+      const vh = window.innerHeight || 0;
+      const isTouchLandscape = this._isTouchScreen() && vw > vh && vw >= 560;
+      const mode = this.getModeConfig();
+      const isVerticalArcade =
+        (this.state === STATE.GAME || this.state === STATE.PAUSED || this.state === STATE.OVER) &&
+        mode &&
+        (mode.id === 'classic' || mode.id === 'overdrive');
+
+      let targetW = 576;
+      if (isTouchLandscape && !isVerticalArcade) {
+        const stageEl = this.canvas && this.canvas.parentElement;
+        const rect = stageEl && stageEl.getBoundingClientRect ? stageEl.getBoundingClientRect() : null;
+        const availW = Math.max(320, (rect && rect.width > 100 ? rect.width : vw) - 8);
+        const availH = Math.max(240, (rect && rect.height > 100 ? rect.height : vh) - 8);
+        const aspect = availW / availH;
+        // Clamp cleanly to 576..1344 even integer width -> fills iPad & iPhone 16 Pro edge-to-edge with 1:1 pixels!
+        targetW = Math.max(576, Math.min(1344, Math.round((this.cfg.HEIGHT * aspect) / 2) * 2));
+      }
+
+      const changed = this.cfg.WIDTH !== targetW || this.canvas.width !== targetW;
+      if (changed) {
+        this.cfg.WIDTH = targetW;
+        this.canvas.width = targetW;
+        this.canvas.height = this.cfg.HEIGHT;
+        this._cachedMenuVig = null;
+        if (this.activeController && typeof this.activeController.onViewportResize === 'function') {
+          this.activeController.onViewportResize();
+        }
+      }
+      if (this.canvas && this.canvas.style) {
+        this.canvas.style.aspectRatio = `${this.cfg.WIDTH} / ${this.cfg.HEIGHT}`;
+      }
+      if (this.ui && this.ui.cabinetShell) {
+        this.ui.cabinetShell.classList.toggle('is-widescreen', this.cfg.WIDTH > 640);
+      }
     }
 
     _syncOrientationOverlay() {
@@ -592,6 +668,11 @@
       if (ui.cabinetShell) {
         ui.cabinetShell.classList.toggle('has-touch-rails', this.touchRailsVisible);
         ui.cabinetShell.classList.toggle('is-touch-live', touchControlsLive);
+      }
+      // Phone UI: show top-right ☰ Pause button ONLY during active gameplay (never on menus, map, or pause!)
+      if (ui.utilityAnchor) {
+        const showPhoneMenuBtn = this.state === STATE.GAME && controllerAllowsTouch && !anyUiOpen;
+        ui.utilityAnchor.classList.toggle('is-phone-hidden', !showPhoneMenuBtn);
       }
     }
 
@@ -1422,6 +1503,7 @@
         ui.cabinetShell.setAttribute('data-touch-layout', layout);
         ui.cabinetShell.setAttribute('data-mode-id', mode.id || 'story');
       }
+      this._syncCanvasViewport();
       this._syncTouchOverlayState();
       this._syncOrientationOverlay();
     }
@@ -1656,19 +1738,31 @@
       const useFilters = !perf || perf.useCanvasFilters;
       ctx.save();
       ctx.globalAlpha = alpha;
+      const drawCover = (im) => {
+        if (W === 576 && H === 720) {
+          ctx.drawImage(im, 0, 0, W, H);
+          return;
+        }
+        const iw = im.naturalWidth || im.width || W;
+        const ih = im.naturalHeight || im.height || H;
+        const scale = Math.max(W / Math.max(1, iw), H / Math.max(1, ih));
+        const dw = Math.ceil(iw * scale);
+        const dh = Math.ceil(ih * scale);
+        ctx.drawImage(im, Math.round((W - dw) / 2), Math.round((H - dh) / 2), dw, dh);
+      };
       if (img) {
         if (!customBg && stage.fallbackFilter) {
           if (useFilters) {
             ctx.filter = stage.fallbackFilter;
-            ctx.drawImage(img, 0, 0, W, H);
+            drawCover(img);
             ctx.filter = 'none';
           } else {
-            ctx.drawImage(img, 0, 0, W, H);
+            drawCover(img);
             ctx.fillStyle = stage.ambientTint || 'rgba(180, 68, 22, 0.24)';
             ctx.fillRect(0, 0, W, H);
           }
         } else {
-          ctx.drawImage(img, 0, 0, W, H);
+          drawCover(img);
         }
       } else {
         ctx.fillStyle = '#1b3019';
@@ -2034,13 +2128,19 @@
       ctx.fillStyle = '#ff3d1f';
       ctx.fillText('DROP BEAR SCARE', W / 2 + shakeX, 38);
 
-      // ==================== HERO: STORY MODE (y: 72..390) ====================
-      const cardX = 24;
-      const cardW = W - 48; // 528px (Arcade & Footer)
-      const stCardX = 18;
-      const stCardW = W - 36; // 540px (slightly wider hero showcase)
+      const isWide = W >= 820;
+
+      // ==================== HERO: STORY MODE ====================
+      const outerPad = 24;
+      const totalW = W - outerPad * 2;
+      const colGap = 18;
+
+      const cardX = isWide ? outerPad + Math.round(totalW * 0.54) + colGap : 24;
+      const cardW = isWide ? totalW - Math.round(totalW * 0.54) - colGap : W - 48;
+      const stCardX = isWide ? outerPad : 18;
+      const stCardW = isWide ? Math.round(totalW * 0.54) : W - 36;
       const stY = 72;
-      const stH = 318; // ends y = 390
+      const stH = isWide ? 566 : 318; // Side-by-side 566px hero in landscape, 318px in portrait!
 
       if (storyFocused) {
         const useGlow = !global.DBS.PERF || global.DBS.PERF.useShadowGlow;
@@ -2073,8 +2173,8 @@
       // Big, uncluttered, aspect-correct World 1 Panorama Window!
       const panX = stCardX + 12;
       const panY = stY + 12;
-      const panW = stCardW - 24; // 516px
-      const panH = 228;
+      const panW = stCardW - 24;
+      const panH = isWide ? stH - 90 : 228;
 
       ctx.save();
       this._roundRectPath(ctx, panX, panY, panW, panH, 9);
@@ -2134,8 +2234,8 @@
       // Big Golden Hero Button (`▶ STORY MODE ◀`)
       const stBtnX = stCardX + 16;
       const stBtnW = stCardW - 32;
-      const stBtnY = stY + 252;
-      const stBtnH = 52;
+      const stBtnH = isWide ? 54 : 52;
+      const stBtnY = isWide ? stY + stH - stBtnH - 14 : stY + 252;
 
       this._roundRectPath(ctx, stBtnX, stBtnY, stBtnW, stBtnH, 9);
       const btnGrad = ctx.createLinearGradient(stBtnX, stBtnY, stBtnX, stBtnY + stBtnH);
@@ -2172,7 +2272,7 @@
       ctx.textAlign = 'center';
       ctx.font = '14.5px "PressStart2P", monospace';
       ctx.fillStyle = '#0c1208';
-      ctx.fillText(storyFocused ? '▶ STORY MODE ◀' : 'STORY MODE', W / 2, stBtnY + stBtnH / 2 + 1);
+      ctx.fillText(storyFocused ? '▶ STORY MODE ◀' : 'STORY MODE', stBtnX + stBtnW / 2, stBtnY + stBtnH / 2 + 1);
 
       this.hitRegions.push({
         x: stCardX,
@@ -2182,9 +2282,9 @@
         onClick: () => this.launchStoryCampaign()
       });
 
-      // ==================== ARCADE MODES + LIVE DIORAMA (y: 404..650) ====================
-      const tabY = 404;
-      const tabH = 32;
+      // ==================== ARCADE MODES + LIVE DIORAMA ====================
+      const tabY = isWide ? 72 : 404;
+      const tabH = isWide ? 38 : 32;
       const tabGap = 8;
       const tabW = Math.floor((cardW - tabGap * 2) / 3);
 
@@ -2219,9 +2319,9 @@
         });
       }
 
-      // Clean Showcase Card: Big Live Animated Preview + Single PLAY Button (y: 444..650)
-      const arcCardY = 444;
-      const arcCardH = 206;
+      // Clean Showcase Card: Big Live Animated Preview + Single PLAY Button
+      const arcCardY = isWide ? tabY + tabH + 10 : 444;
+      const arcCardH = isWide ? stY + stH - arcCardY : 206;
 
       this._roundRectPath(ctx, cardX, arcCardY, cardW, arcCardH, 12);
       ctx.fillStyle = 'rgba(8, 16, 11, 0.92)';
@@ -2233,8 +2333,8 @@
       // Big Uncluttered Live Animated Diorama Preview!
       const prevX = cardX + 12;
       const prevY = arcCardY + 10;
-      const prevW = cardW - 24; // 504px
-      const prevH = 132;
+      const prevW = cardW - 24;
+      const prevH = isWide ? arcCardH - 76 : 132;
       this._drawModePreviewScene(ctx, prevX, prevY, prevW, prevH, activeArcade);
 
       // Show Best Score pill tucked cleanly in top-right corner if player has a score
@@ -2275,7 +2375,7 @@
       // Action Row: Bush Run shows [PLAY BUSH RUN] + [GEAR SHOP]; Classic & Overdrive keep single PLAY CTA!
       const playH = 44;
       const playX = cardX + 16;
-      const playY = arcCardY + 152;
+      const playY = arcCardY + arcCardH - playH - 12;
 
       if (activeArcade.id === 'bushrun') {
         const shopW = 152;
@@ -2351,7 +2451,7 @@
         ctx.font = '12px "PressStart2P", monospace';
         ctx.fillStyle = !storyFocused ? '#080e08' : activeArcade.accent;
         const arcLabel = activeArcade.id === 'overdrive' ? 'OVERDRIVE' : activeArcade.name;
-        ctx.fillText(!storyFocused ? `▶ PLAY ${arcLabel} ◀` : `PLAY ${arcLabel}`, W / 2, playY + playH / 2 + 1);
+        ctx.fillText(!storyFocused ? `▶ PLAY ${arcLabel} ◀` : `PLAY ${arcLabel}`, playX + playW / 2, playY + playH / 2 + 1);
 
         this.hitRegions.push({
           x: cardX,
@@ -2365,13 +2465,15 @@
         });
       }
 
-      // ==================== CHARACTER SELECT BAR + CONTROLS + SETTINGS ICON (y: 658..706) ====================
+      // ==================== CHARACTER SELECT BAR + CONTROLS + SETTINGS ICON ====================
       const chars = global.DBS.CHARACTERS || [];
       const activeCharId = this.assets.getCharacterId ? this.assets.getCharacterId() : 'classic';
-      const csX = cardX;
-      const csY = 658;
-      const csW = 374;
-      const csH = 48;
+      const footX = outerPad;
+      const footW = totalW;
+      const csX = footX;
+      const csY = isWide ? 650 : 658;
+      const csH = isWide ? 52 : 48;
+      const csW = isWide ? Math.round(footW * 0.68) : 374;
 
       this._roundRectPath(ctx, csX, csY, csW, csH, 10);
       ctx.fillStyle = 'rgba(10, 20, 14, 0.92)';
@@ -2434,13 +2536,13 @@
         });
       }
 
-      // Compact Controls Button + Small Settings Gear Icon right next to it (y: 663..701)
-      const setBtnW = 40;
-      const btnGap = 6;
-      const ctrlW = cardW - csW - setBtnW - btnGap - 6;
-      const ctrlH = 38;
-      const ctrlX = csX + csW + 6;
-      const ctrlY = 663;
+      // Compact Controls Button + Small Settings Gear Icon right next to it
+      const setBtnW = isWide ? 48 : 40;
+      const btnGap = isWide ? 8 : 6;
+      const ctrlW = footW - csW - setBtnW - btnGap - (isWide ? 10 : 6);
+      const ctrlH = isWide ? 44 : 38;
+      const ctrlX = csX + csW + (isWide ? 10 : 6);
+      const ctrlY = csY + Math.round((csH - ctrlH) / 2);
 
       this._roundRectPath(ctx, ctrlX, ctrlY, ctrlW, ctrlH, 10);
       ctx.fillStyle = 'rgba(14, 26, 18, 0.90)';
@@ -3037,6 +3139,7 @@
     if (!canvas) return;
 
     const uiRefs = {
+      utilityAnchor: document.querySelector ? document.querySelector('.utility-anchor') : null,
       padBadge: document.getElementById('hudPadBadge'),
       btnUtilityToggle: document.getElementById('btnUtilityToggle'),
       utilityDrawer: document.getElementById('utilityDrawer'),

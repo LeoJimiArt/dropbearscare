@@ -2603,10 +2603,12 @@
       this.viewW = this.cfg.WIDTH / this.zoom;
       this.viewH = this.cfg.HEIGHT / this.zoom;
 
-      const maxCamX =
+      const maxCamX = Math.max(
+        0,
         !this.secretRevealed && lv.secretCameraCapX != null
           ? Math.min(lv.worldWidth - this.viewW, lv.secretCameraCapX)
-          : lv.worldWidth - this.viewW;
+          : lv.worldWidth - this.viewW
+      );
       let targetCamX = Math.max(
         0,
         Math.min(
@@ -4922,6 +4924,8 @@
      * =================================================================== */
 
     render(ctx) {
+      this.viewW = this.cfg.WIDTH / this.zoom;
+      this.viewH = this.cfg.HEIGHT / this.zoom;
       const VW = this.viewW;
       const VH = this.viewH;
       const lv = this.level;
@@ -4932,19 +4936,26 @@
       ctx.save();
       ctx.scale(this.zoom, this.zoom);
 
-      // 1. PANORAMIC PER-LEVEL BACKGROUND PARALLAX
+      // 1. PANORAMIC PER-LEVEL BACKGROUND PARALLAX (aspect-preserving at ANY widescreen width — ZERO stretch!)
       const bgImg = assets.get(lv.bgKey || 'bgDay') || assets.get('bgDay');
       if (bgImg) {
+        const natW = bgImg.naturalWidth || bgImg.width || 576;
+        const natH = bgImg.naturalHeight || bgImg.height || 720;
+        const aspect = natW / Math.max(1, natH);
         if (lv.isBillabong || lv.isRidge || lv.isHollow) {
-          // True 16:9 widescreen panoramic pan across the entire stage — ZERO mirroring, ZERO seams, ZERO stretching!
-          const aspect = bgImg.width / Math.max(1, bgImg.height);
-          const drawH = VH;
-          const drawW = Math.max(VW + 120, Math.round(drawH * aspect));
+          // True 16:9 widescreen panoramic pan across the entire stage — cover-scaled cleanly on ultra-wide phones!
+          let drawH = VH;
+          let drawW = Math.round(drawH * aspect);
+          if (drawW < VW + 80) {
+            drawW = Math.ceil(VW + 80);
+            drawH = Math.ceil(drawW / Math.max(0.2, aspect));
+          }
           const maxLevelScroll = Math.max(1, lv.worldWidth - VW);
           const scrollRatio = Math.max(0, Math.min(1, camX / maxLevelScroll));
-          const panX = -Math.round(scrollRatio * (drawW - VW));
+          const panX = -Math.round(scrollRatio * Math.max(0, drawW - VW));
+          const panY = -Math.round(Math.max(0, drawH - VH) * 0.5);
           ctx.save();
-          ctx.drawImage(bgImg, panX, 0, drawW, drawH);
+          ctx.drawImage(bgImg, panX, panY, drawW, drawH);
           ctx.fillStyle = lv.isHollow
             ? 'rgba(10, 14, 34, 0.20)'
             : lv.isRidge
@@ -4953,16 +4964,19 @@
           ctx.fillRect(0, 0, VW, VH);
           ctx.restore();
         } else {
-          const tileW = VW;
+          // Aspect-preserving seamless mirror-tiled backdrop so wide landscape viewports NEVER stretch portrait sky art!
+          const isForestFloor = !lv.isTreetop && (lv.bgKey || 'bgDay') === 'bgDay';
+          const cropX = isForestFloor ? Math.round(natW * 0.14) : 0;
+          const cropW = Math.max(1, natW - cropX);
+          const tileAspect = isForestFloor ? cropW / Math.max(1, natH) : aspect;
+          const tileW = Math.max(360, Math.round(VH * tileAspect));
           const parallaxX = camX * (lv.isTreetop ? 0.18 : 0.26);
           const firstTile = Math.floor(parallaxX / tileW);
           const offset = -(parallaxX % tileW);
-          const isForestFloor = !lv.isTreetop && (lv.bgKey || 'bgDay') === 'bgDay';
-          const cropX = isForestFloor ? Math.round(bgImg.width * 0.14) : 0;
-          const cropW = bgImg.width - cropX;
+          const tileCount = Math.ceil(VW / tileW) + 2;
 
           ctx.save();
-          for (let t = 0; t <= 1; t++) {
+          for (let t = 0; t < tileCount; t++) {
             const tileIndex = firstTile + t;
             const drawX = Math.round(offset + t * tileW);
             ctx.save();
@@ -4971,12 +4985,12 @@
               if (tileIndex % 2 !== 0) {
                 ctx.translate(drawX + tileW, 0);
                 ctx.scale(-1, 1);
-                ctx.drawImage(bgImg, cropX, 0, cropW, bgImg.height, 0, 0, tileW, VH);
+                ctx.drawImage(bgImg, cropX, 0, cropW, natH, 0, 0, tileW, VH);
               } else {
-                ctx.drawImage(bgImg, cropX, 0, cropW, bgImg.height, drawX, 0, tileW, VH);
+                ctx.drawImage(bgImg, cropX, 0, cropW, natH, drawX, 0, tileW, VH);
               }
-            } else if (lv.isGorge && tileIndex % 2 !== 0) {
-              // Seamless horizontal mirror-tiling across Red-Dirt Gorge mesas (zero vertical seam!)
+            } else if ((lv.isGorge || lv.isTreetop || tileIndex > 0) && tileIndex % 2 !== 0) {
+              // Seamless horizontal mirror-tiling (zero vertical seam!)
               ctx.translate(drawX + tileW, 0);
               ctx.scale(-1, 1);
               ctx.drawImage(bgImg, 0, 0, tileW, VH);

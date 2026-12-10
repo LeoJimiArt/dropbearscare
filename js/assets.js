@@ -134,6 +134,8 @@
       runCoinGum2: 'assets/bushrun/coin_gum_2.png',
       runCoinGum3: 'assets/bushrun/coin_gum_3.png',
       storyMapBg: 'assets/story/world1_map.jpg',
+      storyMapBgWest: 'assets/story/world1_map_west.jpg',
+      storyMapBgEast: 'assets/story/world1_map_east.jpg',
       storyBgCanopy: 'assets/story/bg_canopy.png',
       storyBgGorge: 'assets/story/bg_gorge.jpg',
       storyBgBillabong: 'assets/story/bg_billabong.jpg',
